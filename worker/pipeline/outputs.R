@@ -1,0 +1,313 @@
+# worker/pipeline/outputs.R
+# Output writers for VA-Calibration Desktop (WORK-10, DESIGN.md §3.7).
+#
+# Exports:
+#   normalize_mmat(mmat)
+#       Row-normalise Dirichlet-parameterised misclassification matrix.
+#       Ported from comsa_dashboard/backend/jobs/utils.R lines 329-345.
+#
+#   build_result_object(pipeline_result)
+#       Construct the FROZEN §3.7 result object from the pipeline_result
+#       returned by run_single_algorithm_calibration().
+#
+#   write_result_json(result_obj, out_dir, emitter)
+#       Serialise result_obj to <out_dir>/result.json.
+#
+#   write_summary_csv(result_obj, out_dir, emitter)
+#       Write calibration_summary.csv (5 columns, cause_order rows).
+#
+#   write_misclass_csv(result_obj, out_dir, emitter)
+#       Write misclass_matrix.csv (CHAMPS_Cause + VA cause columns).
+#
+# Dependencies (sourced by run_job.R ahead of this file):
+#   worker/pipeline/ndjson.R  — ndjson_emit()
+#
+# DESIGN.md references:
+#   §3.7  — frozen result.json schema (14 keys) + CSV schemas
+#   §9    — misclassification matrix MUST be row-normalised
+#
+# Reference:
+#   comsa_dashboard/backend/jobs/algorithms/vacalibration.R lines 173-303
+#   comsa_dashboard/backend/jobs/utils.R lines 329-345
+
+# ---------------------------------------------------------------------------
+# normalize_mmat — ported from reference utils.R lines 329-345 verbatim
+# ---------------------------------------------------------------------------
+
+#' Row-normalise a misclassification matrix.
+#'
+#' Converts Dirichlet scale parameters to proper conditional probabilities
+#' so that each row sums to 1.  Handles both 2D (single-algorithm) and 3D
+#' (ensemble) arrays.
+#'
+#' @param mmat  2D matrix [CHAMPS_cause, VA_cause] or
+#'              3D array  [algorithm, CHAMPS_cause, VA_cause].
+#'              May be NULL (returned as NULL immediately).
+#' @return The same shape as the input, with each row divided by its row
+#'         sum.  The divide-by-zero guard sets any zero row sum to 1.
+normalize_mmat <- function(mmat) {
+  if (is.null(mmat)) return(NULL)
+
+  if (length(dim(mmat)) == 2) {
+    rs <- rowSums(mmat)
+    rs[rs == 0] <- 1  # avoid division by zero
+    mmat <- mmat / rs
+  } else if (length(dim(mmat)) == 3) {
+    for (k in seq_len(dim(mmat)[1])) {
+      slice <- mmat[k, , ]
+      rs <- rowSums(slice)
+      rs[rs == 0] <- 1
+      mmat[k, , ] <- slice / rs
+    }
+  }
+  mmat
+}
+
+# ---------------------------------------------------------------------------
+# build_result_object
+# ---------------------------------------------------------------------------
+
+#' Construct the FROZEN DESIGN.md §3.7 result object from pipeline output.
+#'
+#' Input:  pipeline_result list from run_single_algorithm_calibration()
+#'         (Plan 04 return value):
+#'           $vacalibration_result   vacalibration() return value
+#'           $cause_meta             list(broad_matrix, display_names, cause_order)
+#'           $n_records              nrow(csv_df)
+#'           $job                    validated job list
+#'
+#' Returns the 14-key list matching DESIGN.md §3.7 EXACTLY.
+#' Phase 1 single-algorithm invariants enforced:
+#'   ensemble = FALSE  (JSON: false)
+#'   algorithm is length-1 character vector wrapped in I() so jsonlite
+#'     emits it as a JSON ARRAY even though there is only one element —
+#'     maintaining schema identity with the Phase 4 multi-algorithm form.
+#'   per_algorithm = NULL  (JSON: null)
+build_result_object <- function(pipeline_result) {
+  result   <- pipeline_result$vacalibration_result
+  job      <- pipeline_result$job
+  cm       <- pipeline_result$cause_meta
+  n_recs   <- pipeline_result$n_records
+  algo     <- job$params$algorithm
+
+  # ------------------------------------------------------------------
+  # Phase 1 single-algorithm contract anchor.
+  # The vacalibration() call in calibration.R sets ensemble=FALSE and
+  # passes a single-algorithm va_list; the result must have exactly one
+  # label row matching our algorithm name.
+  # ------------------------------------------------------------------
+  result_labels <- dimnames(result$pcalib_postsumm)[[1]]
+  stopifnot(
+    length(result_labels) == 1,
+    result_labels[1] == algo
+  )
+
+  # ------------------------------------------------------------------
+  # Extract CSMF arrays — rounded to 4 decimal places (reference line 178-181)
+  # ------------------------------------------------------------------
+  uncalibrated_csmf   <- as.list(round(result$p_uncalib[algo, ], 4))
+  calibrated_csmf     <- as.list(round(result$pcalib_postsumm[algo, "postmean", ], 4))
+  calibrated_ci_lower <- as.list(round(result$pcalib_postsumm[algo, "lowcredI", ], 4))
+  calibrated_ci_upper <- as.list(round(result$pcalib_postsumm[algo, "upcredI", ], 4))
+
+  # ------------------------------------------------------------------
+  # Misclassification matrix (DESIGN.md §9: MUST be row-normalised)
+  # ------------------------------------------------------------------
+  mmat_raw <- if (!is.null(result$Mmat.asDirich)) {
+    normalize_mmat(result$Mmat.asDirich)
+  } else if (!is.null(result$Mmat.fixed)) {
+    result$Mmat.fixed  # already normalised
+  } else {
+    NULL
+  }
+
+  # For Phase 1 single-algorithm: mmat_raw is 2D [CHAMPS_cause, VA_cause].
+  # Build the per-algo entry (mirror reference vacalibration.R lines 218-226).
+  misclassification_matrix <- NULL
+  if (!is.null(mmat_raw)) {
+    dnames <- dimnames(mmat_raw)
+    if (length(dim(mmat_raw)) == 2) {
+      misclassification_matrix <- list()
+      misclassification_matrix[[algo]] <- list(
+        matrix       = lapply(seq_len(nrow(mmat_raw)),
+                              function(r) round(mmat_raw[r, ], 4)),
+        champs_causes = dnames[[1]],
+        va_causes     = dnames[[2]]
+      )
+    } else if (length(dim(mmat_raw)) == 3) {
+      # 3D path kept for forward-compatibility; Phase 4 ensemble uses this.
+      misclassification_matrix <- list()
+      for (i in seq_len(dim(mmat_raw)[1])) {
+        algo_name   <- dnames[[1]][i]
+        algo_slice  <- mmat_raw[i, , , drop = TRUE]
+        misclassification_matrix[[algo_name]] <- list(
+          matrix       = lapply(seq_len(nrow(algo_slice)),
+                                function(r) round(algo_slice[r, ], 4)),
+          champs_causes = dnames[[2]],
+          va_causes     = dnames[[3]]
+        )
+      }
+    }
+  }
+
+  # ------------------------------------------------------------------
+  # Files map (DESIGN.md §3.7, reference lines 258-302)
+  # Single-algorithm: misclass file is "misclass_matrix.csv" (no suffix).
+  # Ensemble (Phase 4): each algo uses "misclass_matrix_<algo>.csv".
+  # ------------------------------------------------------------------
+  files <- list(
+    summary = "calibration_summary.csv",
+    plot    = "calibration_plot.pdf"
+  )
+  files[[paste0("misclass_", algo)]] <- "misclass_matrix.csv"
+
+  # ------------------------------------------------------------------
+  # Assemble result object — EXACT §3.7 key order.
+  #
+  # algorithm is wrapped in I() to PREVENT jsonlite auto-unboxing:
+  #   Phase 1 emits ["eava"] (JSON array of length 1), NOT "eava" (scalar).
+  #   This keeps the schema identical between Phase 1 and Phase 4 ensemble
+  #   so Phase 2's TypeScript parser never needs a conditional path.
+  # ------------------------------------------------------------------
+  list(
+    n_records                = n_recs,
+    algorithm                = I(c(algo)),    # force JSON array — see note above
+    age_group                = job$params$age_group,
+    country                  = job$params$country,
+    ensemble                 = FALSE,         # Phase 1 single-algorithm invariant
+    uncalibrated_csmf        = uncalibrated_csmf,
+    calibrated_csmf          = calibrated_csmf,
+    calibrated_ci_lower      = calibrated_ci_lower,
+    calibrated_ci_upper      = calibrated_ci_upper,
+    per_algorithm            = NULL,          # Phase 1 single-algorithm invariant
+    misclassification_matrix = misclassification_matrix,
+    cause_display_names      = cm$display_names,
+    cause_order              = cm$cause_order,
+    files                    = files
+  )
+}
+
+# ---------------------------------------------------------------------------
+# write_result_json
+# ---------------------------------------------------------------------------
+
+#' Serialise result_obj to <out_dir>/result.json.
+#'
+#' Serialization rules (DESIGN.md §3.7 + Phase 2 TypeScript parser contract):
+#'   auto_unbox = TRUE  — scalars emitted as scalars (n_records: 1190)
+#'   algorithm field is wrapped in I() in build_result_object so auto_unbox
+#'     does NOT unbox it — emitted as ["eava"] even when length is 1.
+#'   null = "null"      — NULL fields emitted as JSON null (per_algorithm)
+#'   na = "null"        — NA values emitted as JSON null
+#'   digits = NA        — use full precision (rounding done at extract time)
+#'   pretty = TRUE      — human-readable output
+#'
+#' @param result_obj List returned by build_result_object().
+#' @param out_dir    Output directory (must exist).
+#' @param emitter    ndjson emitter, or NULL (test mode).
+#' @return Absolute path to the written result.json.
+write_result_json <- function(result_obj, out_dir, emitter) {
+  out_path <- file.path(out_dir, "result.json")
+
+  json_text <- jsonlite::toJSON(
+    result_obj,
+    pretty      = TRUE,
+    auto_unbox  = TRUE,
+    null        = "null",
+    na          = "null",
+    digits      = NA
+  )
+  writeLines(json_text, con = out_path, useBytes = FALSE)
+
+  if (!is.null(emitter)) {
+    ndjson_emit(emitter, "progress", "post-processing", "Wrote result.json")
+  }
+  invisible(out_path)
+}
+
+# ---------------------------------------------------------------------------
+# write_summary_csv
+# ---------------------------------------------------------------------------
+
+#' Write calibration_summary.csv with 5 columns in cause_order row order.
+#'
+#' Column spec (DESIGN.md §3.7):
+#'   cause, uncalibrated, calibrated_mean, calibrated_lower, calibrated_upper
+#'
+#' Rows: one per broad cause, ordered by result_obj$cause_order.
+#' The `cause` column uses BROAD cause names (e.g., "pneumonia"), not the
+#' user's display name — Phase 2's UI joins on cause_display_names to show
+#' the user-typed string.
+#'
+#' @param result_obj List returned by build_result_object().
+#' @param out_dir    Output directory (must exist).
+#' @param emitter    ndjson emitter, or NULL (test mode).
+#' @return Absolute path to the written calibration_summary.csv.
+write_summary_csv <- function(result_obj, out_dir, emitter) {
+  out_path <- file.path(out_dir, "calibration_summary.csv")
+
+  cause_order <- result_obj$cause_order
+
+  df <- data.frame(
+    cause             = cause_order,
+    uncalibrated      = unlist(result_obj$uncalibrated_csmf[cause_order]),
+    calibrated_mean   = unlist(result_obj$calibrated_csmf[cause_order]),
+    calibrated_lower  = unlist(result_obj$calibrated_ci_lower[cause_order]),
+    calibrated_upper  = unlist(result_obj$calibrated_ci_upper[cause_order]),
+    stringsAsFactors  = FALSE,
+    row.names         = NULL
+  )
+
+  utils::write.csv(df, file = out_path, row.names = FALSE)
+
+  if (!is.null(emitter)) {
+    ndjson_emit(emitter, "progress", "post-processing", "Wrote calibration_summary.csv")
+  }
+  invisible(out_path)
+}
+
+# ---------------------------------------------------------------------------
+# write_misclass_csv
+# ---------------------------------------------------------------------------
+
+#' Write misclass_matrix.csv: CHAMPS_Cause + one column per VA cause.
+#'
+#' For Phase 1 single-algorithm there is exactly one key in
+#' result_obj$misclassification_matrix.  The matrix is already row-normalised
+#' (done in build_result_object via normalize_mmat).
+#'
+#' Column spec (reference vacalibration.R lines 253-256):
+#'   CHAMPS_Cause  (first column; factor/character)
+#'   <va_cause_1>  ... <va_cause_N>  (remaining columns; numeric probabilities)
+#'
+#' @param result_obj List returned by build_result_object().
+#' @param out_dir    Output directory (must exist).
+#' @param emitter    ndjson emitter, or NULL (test mode).
+#' @return Absolute path to the written misclass_matrix.csv.
+write_misclass_csv <- function(result_obj, out_dir, emitter) {
+  out_path  <- file.path(out_dir, "misclass_matrix.csv")
+
+  # Phase 1: exactly one entry in misclassification_matrix
+  algo_names <- names(result_obj$misclassification_matrix)
+  stopifnot(length(algo_names) >= 1)
+  algo_data  <- result_obj$misclassification_matrix[[algo_names[1]]]
+
+  # Reconstruct matrix from list-of-row-vectors
+  mmat_df <- as.data.frame(do.call(rbind, algo_data$matrix),
+                            stringsAsFactors = FALSE)
+  colnames(mmat_df) <- algo_data$va_causes
+
+  # Prepend CHAMPS_Cause as first column (reference lines 254-256)
+  mmat_df <- cbind(
+    CHAMPS_Cause = algo_data$champs_causes,
+    mmat_df,
+    stringsAsFactors = FALSE
+  )
+
+  utils::write.csv(mmat_df, file = out_path, row.names = FALSE)
+
+  if (!is.null(emitter)) {
+    ndjson_emit(emitter, "progress", "post-processing", "Wrote misclass_matrix.csv")
+  }
+  invisible(out_path)
+}
