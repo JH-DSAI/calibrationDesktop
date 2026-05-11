@@ -1,0 +1,152 @@
+# Roadmap: VA-Calibration Desktop
+
+**Milestone:** v1 — Internal release (single-algo + ensemble + job history)
+**Created:** 2026-05-11
+**Granularity:** Coarse (5 phases)
+**Mode:** YOLO + Parallel
+**Build order:** R worker first, then Electron shell
+
+---
+
+## Phase Summary
+
+| # | Phase | Goal | Requirements | Success criteria |
+|---|-------|------|--------------|------------------|
+| 1 | R Worker CLI on Windows | Standalone `Rscript run_job.R` runs single-algorithm calibration end-to-end on the Azure Windows VM, producing the deterministic output contract from sample CSVs. | WORK-01..04, WORK-06..12 (11) | 5 |
+| 2 | Electron Shell + Job Manager | Electron app on macOS dev can launch the worker, stream progress, and display single-algorithm results from the contract files. | JOB-01..05, JOB-07, UI-01..05, UI-07, UI-09, UI-10 (15) | 5 |
+| 3 | Windows Installer + Offline Bundle | NSIS `.exe` bundles R + private library + Stan `.rds` + samples; clean Windows 10 VM can install and run a sample end-to-end fully offline. | PKG-01..05, UI-08 (6) | 4 |
+| 4 | Ensemble Mode | Multi-file upload runs `vacalibration(..., ensemble=TRUE)` and shows overall + per-algorithm CSMF. | WORK-05, UI-06 (2) | 3 |
+| 5 | Job History | Local runs are listed with reopen / delete / open-folder actions. | JOB-06 (1) | 3 |
+
+**Total requirements mapped:** 34 / 34 ✓
+
+---
+
+## Phase Details
+
+### Phase 1: R Worker CLI on Windows
+
+**Goal:** Port the reference R pipeline from `comsa_dashboard/backend/jobs/algorithms/vacalibration.R` into a standalone `Rscript`-invocable worker that runs single-algorithm calibration on the Azure Windows VM, recompiles Stan models on Windows, and writes the deterministic output contract (DESIGN.md §3.7) for all three sample CSVs.
+
+**Requirements:**
+- WORK-01: Rscript CLI accepts `--job` and `--out`, exits with stable code
+- WORK-02: CSV reader normalizes `cause1` → `cause`
+- WORK-03: Cause-mapping contract preserved (DESIGN.md §3.5)
+- WORK-04: Single-algorithm calibration for eava / insilicova / interva
+- WORK-06: `missmat_type` prior + fixed
+- WORK-07: MCMC parameter validation (`nBurn < nMCMC`, `nThin >= 1`)
+- WORK-08: Age groups (neonate / child) + 8 country values
+- WORK-09: ndjson progress events for the phases in DESIGN.md §3.6.2
+- WORK-10: Full output file set
+- WORK-11: No silent substitutions on missing matrix
+- WORK-12: CSV validator aggregates errors; uses frozen error wording from DESIGN.md §5
+
+**Success criteria:**
+1. `Rscript worker/run_job.R --job samples/eava-job.json --out tmp/eava-out/` on `calib-win01` produces all six contract files in `tmp/eava-out/`
+2. Same run for insilicova and interva sample CSVs produces correct per-algorithm output
+3. Stan `.rds` files are recompiled on `calib-win01` and load on subsequent runs without recompilation
+4. ndjson stream contains data-prep → cause-mapping → stan-compile (first run) → MCMC (every 500 iters) → done events with timestamps
+5. Regression test verifies output against reference dashboard results within tolerance for the same sample input
+
+**Out of scope for this phase:** Electron, UI, packaging, ensemble.
+
+---
+
+### Phase 2: Electron Shell + Job Manager
+
+**Goal:** Build the Electron + React app on macOS (calling `Rscript` on the Mac dev machine via locally-installed R) that lets a user upload a CSV, configure a single-algorithm job, spawn the worker, watch streaming progress, and view CSMF + misclassification matrix from `result.json`. Mac dev workflow proves the IPC contract before Windows packaging.
+
+**Requirements:**
+- JOB-01: Job manager creates job directory and writes `job.json`
+- JOB-02: Spawns `Rscript` as a main-process child (never renderer)
+- JOB-03: Parses ndjson stdout into typed events
+- JOB-04: Cancel terminates the R child
+- JOB-05: Result reader loads `result.json` + CSV + PDF metadata
+- JOB-07: Logs exclude complete input rows
+- UI-01: New-job form (mode, algorithm, age group, country, missmat, MCMC, file)
+- UI-02: Invalid states unreachable (DESIGN.md §8.2)
+- UI-03: Job progress view with cancel
+- UI-04: CSMF before/after chart + table with 95% CIs
+- UI-05: Misclassification matrix table + PDF access
+- UI-07: Export CSV / PDF / full job zip
+- UI-09: Error messages verbatim from contract
+- UI-10: English-only UI text
+
+**Success criteria:**
+1. Single-algorithm job for EAVA sample completes end-to-end via the UI on macOS dev box
+2. Progress log updates in real time during MCMC sampling
+3. Cancel button stops the R child and marks the job as cancelled
+4. Invalid inputs (e.g., `nBurn ≥ nMCMC`) are blocked by the form before submission
+5. Results view shows correct CSMF chart, table with CIs, and misclassification matrix
+
+**Out of scope for this phase:** Windows packaging, ensemble multi-file UI, job history.
+
+---
+
+### Phase 3: Windows Installer + Offline Bundle
+
+**Goal:** Produce an NSIS `.exe` from Electron Builder that bundles the Electron app, R 4.4+ runtime, private R library with pinned versions, precompiled Stan `.rds` (built on `calib-win01`), and the three sample CSVs. Validate on a clean Windows 10 VM with no network.
+
+**Requirements:**
+- PKG-01: NSIS installer bundles Electron + R + library + Stan + samples
+- PKG-02: Stan `.rds` recompiled on Windows build VM
+- PKG-03: First launch verifies Stan models load
+- PKG-04: App runs entirely offline
+- PKG-05: Clean Windows 10 VM smoke test
+- UI-08: First-launch wizard loads bundled sample CSVs
+
+**Success criteria:**
+1. `electron-builder` on `calib-win01` produces a single `.exe` installer
+2. Clean Windows 10 VM (network disabled) can install, launch, load EAVA sample, run end-to-end, export outputs, uninstall
+3. App launch verifies the bundled Stan `.rds` files and surfaces a clear error if they fail to load
+4. Total installer size and disk footprint documented in release notes
+
+**Out of scope for this phase:** Code signing, ensemble, job history.
+
+---
+
+### Phase 4: Ensemble Mode
+
+**Goal:** Add ensemble calibration on top of the working single-algorithm path. Multi-file upload across 2-3 algorithms, `vacalibration(..., ensemble=TRUE)`, and a result view that shows overall ensemble CSMF as the primary panel with per-algorithm breakdown.
+
+**Requirements:**
+- WORK-05: Ensemble calibration code path in worker
+- UI-06: Ensemble result view (overall + per-algorithm)
+
+**Success criteria:**
+1. Two-algorithm and three-algorithm ensemble runs complete end-to-end
+2. `result.json` contains per-algorithm rows + an `ensemble` row
+3. UI shows overall ensemble CSMF as the primary chart; per-algorithm breakdown is collapsible
+4. Per-algorithm misclassification matrices are accessible from the result view
+
+**Out of scope for this phase:** Job history.
+
+---
+
+### Phase 5: Job History
+
+**Goal:** Local runs accumulate in the user data directory and are listed in a Job History view with reopen / delete / open-folder actions. Closes out v1 internal release.
+
+**Requirements:**
+- JOB-06: Job history list + actions
+
+**Success criteria:**
+1. Job history view lists all local runs with status, created timestamp, mode, algorithms, age group, country
+2. "Reopen" loads a past job's results into the Results view
+3. "Delete" removes the job directory after confirmation
+4. "Open folder" reveals the job directory in Windows Explorer
+
+**Out of scope for this phase:** Settings view (v2), code signing (v2).
+
+---
+
+## v2 Roadmap (Not in this milestone)
+
+Tracked separately. After v1 internal validation, the external-release milestone will cover:
+
+- Settings view + R runtime status (SET-01)
+- Diagnostic export bundle (SET-02)
+- Configurable data retention path (SET-03)
+- Code-signed installer (DIST-01)
+- First-launch wizard polish (DIST-02)
+- Full error-message audit against DESIGN.md §5 (DIST-03)
