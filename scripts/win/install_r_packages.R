@@ -35,8 +35,13 @@ if (!dir.exists(user_lib)) {
 # ---------------------------------------------------------------------------
 # 2. Helper: install a package if not already installed
 # ---------------------------------------------------------------------------
+# Exclude Suggests by default: vacalibration's transitive Suggests pull in xlsx/rJava
+# variants that need Java, and Suggests are only needed for vignettes/tests/examples.
+HARD_DEPS <- c("Depends", "Imports", "LinkingTo")
+
 install_if_missing <- function(pkg, repos = "https://cloud.r-project.org",
-                                type = "binary") {
+                                type = "binary",
+                                dependencies = HARD_DEPS) {
   if (requireNamespace(pkg, quietly = TRUE)) {
     cat(sprintf("  [SKIP] %s already installed (version %s)\n",
                 pkg, as.character(packageVersion(pkg))))
@@ -47,7 +52,7 @@ install_if_missing <- function(pkg, repos = "https://cloud.r-project.org",
     lib = user_lib,
     repos = repos,
     type = type,
-    dependencies = TRUE,
+    dependencies = dependencies,
     quiet = FALSE
   )
   if (!requireNamespace(pkg, quietly = TRUE)) {
@@ -79,7 +84,7 @@ if (!requireNamespace("rstan", quietly = TRUE)) {
       lib = user_lib,
       repos = "https://cloud.r-project.org",
       type = "source",
-      dependencies = TRUE
+      dependencies = HARD_DEPS
     )
     if (!requireNamespace("rstan", quietly = TRUE)) {
       stop("rstan install from source also failed.")
@@ -100,7 +105,7 @@ if (!requireNamespace("vacalibration", quietly = TRUE)) {
       lib = user_lib,
       repos = "https://cloud.r-project.org",
       type = "binary",
-      dependencies = TRUE
+      dependencies = HARD_DEPS
     )
     requireNamespace("vacalibration", quietly = TRUE)
   }, error = function(e) {
@@ -113,10 +118,11 @@ if (!requireNamespace("vacalibration", quietly = TRUE)) {
     if (!requireNamespace("remotes", quietly = TRUE)) {
       install.packages("remotes", lib = user_lib,
                        repos = "https://cloud.r-project.org",
-                       type = "binary", dependencies = TRUE)
+                       type = "binary", dependencies = HARD_DEPS)
     }
     remotes::install_github("sandy-pramanik/vacalibration",
       lib = user_lib,
+      dependencies = HARD_DEPS,
       upgrade = "never"
     )
     if (!requireNamespace("vacalibration", quietly = TRUE)) {

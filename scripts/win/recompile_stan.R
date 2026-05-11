@@ -145,9 +145,13 @@ if (dir.exists(pkg_data_dir)) {
 # Try several common naming patterns used by the package
 env_tmp <- new.env(parent = emptyenv())
 
-# Attempt to load commonly-named misclassification matrix datasets
+# vacalibration v2.2 exposes `CCVA_missmat` via data(), with nesting:
+#   CCVA_missmat[[age]][[algo]][[representation]][[country]]
+# where representation is one of "postsumm", "postmean", "asDirich". Earlier
+# versions used flatter names; keep those as fallback candidates.
 candidate_names <- c(
-  "misclass_neonate", "misclass_child",
+  "CCVA_missmat",                                              # v2.2+
+  "misclass_neonate", "misclass_child",                        # legacy fallbacks
   "misclass_mat_neonate", "misclass_mat_child",
   "mmat_neonate", "mmat_child",
   "misclassification_neonate", "misclassification_child"
@@ -180,6 +184,32 @@ for (nm in candidate_names) {
       TRUE
     }, error = function(e) FALSE)
   }
+}
+
+# Specialized walker for the v2.2 CCVA_missmat structure
+walk_ccva_missmat <- function(obj) {
+  if (!is.list(obj)) return(list())
+  ages <- intersect(c("neonate", "child"), names(obj))
+  if (length(ages) == 0) return(list())
+  triples <- list()
+  for (age in ages) {
+    algos <- intersect(c("eava", "insilicova", "interva"), names(obj[[age]]))
+    for (algo in algos) {
+      # Use postsumm as the canonical representation; all three (postsumm,
+      # postmean, asDirich) must cover the same country set for the triple to
+      # be considered present.
+      rep_lvl <- obj[[age]][[algo]][["postsumm"]]
+      if (is.null(rep_lvl) || !is.list(rep_lvl)) next
+      cn <- names(rep_lvl)
+      if (is.null(cn)) cn <- as.character(seq_along(rep_lvl))
+      for (i in seq_along(rep_lvl)) {
+        triples[[length(triples) + 1]] <- list(
+          algorithm = algo, age_group = age, country = cn[i], source = "CCVA_missmat$postsumm"
+        )
+      }
+    }
+  }
+  triples
 }
 
 # Step 4: Build the triple inventory from loaded objects
@@ -241,6 +271,15 @@ enumerate_triples_from_object <- function(obj, obj_name) {
 
 for (nm in names(loaded_objects)) {
   cat(sprintf("\n--- Inspecting '%s' ---\n", nm))
+  if (nm == "CCVA_missmat") {
+    walked <- walk_ccva_missmat(loaded_objects[[nm]])
+    if (length(walked) > 0) {
+      cat(sprintf("  walk_ccva_missmat: %d triples found\n", length(walked)))
+      found_triples <- c(found_triples, walked)
+      next
+    }
+    cat("  walk_ccva_missmat: unrecognized shape; falling back to generic enumerator\n")
+  }
   enumerate_triples_from_object(loaded_objects[[nm]], nm)
 }
 

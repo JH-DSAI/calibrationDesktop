@@ -132,7 +132,36 @@ if (-not (Test-Path $userLibPath)) {
     Write-Host "`nUser R library already exists: $userLibPath"
 }
 
+# ---------------------------------------------------------------------------
+# 6. Detect and install Microsoft OpenJDK 17
+#    vacalibration -> openVA -> InSilicoVA Depends on rJava which needs Java.
+#    Without this, vacalibration install fails at byte-compile with
+#    "JAVA_HOME cannot be determined from the Registry".
+# ---------------------------------------------------------------------------
+Write-Host "`n--- Java 17 (Microsoft OpenJDK) ---"
+$JavaHome = [Environment]::GetEnvironmentVariable("JAVA_HOME", "Machine")
+if ($JavaHome -and (Test-Path (Join-Path $JavaHome "bin/java.exe"))) {
+    Write-Host "Java already installed: $JavaHome - skipping download."
+    & (Join-Path $JavaHome "bin/java.exe") -version 2>&1 | Out-Host
+} else {
+    Write-Host "Microsoft OpenJDK 17 not found. Downloading..."
+    $JdkInstaller = "$env:TEMP\microsoft-jdk-17.msi"
+    $JdkUrl = "https://aka.ms/download-jdk/microsoft-jdk-17-windows-x64.msi"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $JdkUrl -OutFile $JdkInstaller -UseBasicParsing
+    Write-Host "Installing OpenJDK 17 silently (FeatureEnvironment + FeatureJavaHome set JAVA_HOME machine-wide)..."
+    $proc = Start-Process -FilePath msiexec.exe `
+        -ArgumentList "/i","`"$JdkInstaller`"","/quiet","/norestart","ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome" `
+        -Wait -PassThru
+    if ($proc.ExitCode -ne 0) {
+        Write-Error "JDK installer exited with code $($proc.ExitCode)"
+        exit 1
+    }
+    Remove-Item $JdkInstaller -Force
+    Write-Host "OpenJDK 17 installed. Note: existing shells must reload to see JAVA_HOME."
+}
+
 Write-Host "`n=== bootstrap.ps1 complete ===" -ForegroundColor Green
-Write-Host "R $RVersion and Rtools44 are present and verified."
+Write-Host "R $RVersion, Rtools44, and OpenJDK 17 are present and verified."
 Write-Host "Timestamp: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
 exit 0
