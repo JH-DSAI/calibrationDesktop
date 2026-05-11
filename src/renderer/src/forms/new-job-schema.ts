@@ -154,17 +154,23 @@ export function validateForm(state: FormState): ValidationResult {
   }
 
   // -- nMCMC (UI authorship — not in §5; documented in summary).
-  if (!Number.isFinite(state.nMCMC) || state.nMCMC < 1) {
+  // WR-11: enforce integer (NumberInput now uses parseInt, but a non-NumberInput
+  // caller could still pass a float; the schema is the contract boundary).
+  if (
+    !Number.isFinite(state.nMCMC)
+    || !Number.isInteger(state.nMCMC)
+    || state.nMCMC < 1
+  ) {
     errors.nMCMC = "MCMC iterations must be at least 1.";
   }
 
   // -- nBurn (DESIGN.md §5 verbatim).
-  if (state.nBurn >= state.nMCMC) {
+  if (!Number.isInteger(state.nBurn) || state.nBurn >= state.nMCMC) {
     errors.nBurn = "Burn-in must be smaller than total MCMC iterations.";
   }
 
   // -- nThin (DESIGN.md §5 verbatim).
-  if (state.nThin < 1) {
+  if (!Number.isInteger(state.nThin) || state.nThin < 1) {
     errors.nThin = "Thinning interval must be at least 1.";
   }
 

@@ -42,12 +42,16 @@ export function NumberInput({
       aria-invalid={ariaInvalid}
       onChange={(e: ChangeEvent<HTMLInputElement>) => {
         // Allow empty -> 0 fallback; otherwise parseInt the value.
+        // WR-11: integer-only — nMCMC/nBurn/nThin are integer parameters
+        // passed to the R worker. `Number("5000.5")` would silently coerce
+        // to a float and pass schema validation (validateForm uses `>=`
+        // comparisons that work with floats), then poison job.json.
         const raw = e.target.value;
         if (raw === "") {
           onChange(0);
           return;
         }
-        const parsed = Number(raw);
+        const parsed = parseInt(raw, 10);
         onChange(Number.isFinite(parsed) ? parsed : 0);
       }}
       className={
