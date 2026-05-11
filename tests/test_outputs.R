@@ -50,19 +50,23 @@ make_fake_pipeline_result <- function() {
     dimnames = list("eava", causes)
   )
 
-  # Mmat.asDirich: 2D [CHAMPS, VA] — Dirichlet params (rows sum != 1)
-  mmat_dirich <- matrix(
+  # Mmat_input: 3D [algo, CHAMPS, VA] Dirichlet alphas (rows sum != 1).
+  # This matches the field name vacalibration v2.2 actually exports.
+  # Earlier test draft used "Mmat.asDirich" — that field never existed in
+  # the real package and was the same bug that broke build_result_object.
+  mmat_input <- array(
     c(2, 3, 4, 5),
-    nrow     = 2L,
-    ncol     = 2L,
-    dimnames = list(c("CHAMPS_A", "CHAMPS_B"), c("VA_X", "VA_Y"))
+    dim      = c(1L, 2L, 2L),
+    dimnames = list("eava",
+                    c("CHAMPS_A", "CHAMPS_B"),
+                    c("VA_X", "VA_Y"))
   )
 
   vac_result <- list(
     pcalib_postsumm = postsumm,
     p_uncalib       = p_uncalib,
-    Mmat.asDirich   = mmat_dirich,
-    Mmat.fixed      = NULL
+    Mmat_input      = mmat_input,
+    Mmat_study      = NULL
   )
 
   # --- fake cause_meta ---
