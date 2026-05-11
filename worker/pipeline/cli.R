@@ -22,7 +22,12 @@ frozen_error <- function(key, ...) {
     r_crash                = "The R worker stopped before producing results. Export diagnostics for details.",
     nburn_ge_nmcmc         = "Burn-in must be smaller than total MCMC iterations.",
     nthin_lt_1             = "Thinning interval must be at least 1.",
-    empty_id_row           = "Row {n} has an empty ID."
+    empty_id_row           = "Row {n} has an empty ID.",
+    # WORK-11: missing misclassification matrix — exact triple is embedded by
+    # matrix_unavailable_error() in missing_matrix.R.  Use that function when
+    # the triple values are available; this key surfaces the frozen template for
+    # documentation purposes and for callers that need a generic fallback.
+    missing_matrix         = "No misclassification matrix is available for the requested (algorithm, age_group, country) combination. The worker will not silently substitute. Please pick a supported combination."
   )
 
   if (!key %in% names(lookup)) {
