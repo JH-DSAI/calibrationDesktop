@@ -32,6 +32,7 @@
  */
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Archive, ChevronDown, FileSpreadsheet, FileText } from "lucide-react";
+import { joinUnder } from "@/lib/path-basename";
 
 interface ExportMenuProps {
   jobId: string;
@@ -46,8 +47,9 @@ export function ExportMenu({ jobId, jobDir }: ExportMenuProps): JSX.Element {
       title: "Save calibration summary CSV",
     });
     if (canceled || !filePath) return;
+    // WR-04: separator-agnostic join (Windows `\`, POSIX `/`).
     await window.api.shell.copyFile(
-      jobDir + "/" + "calibration_summary.csv",
+      joinUnder(jobDir, "calibration_summary.csv"),
       filePath,
     );
   }
@@ -59,8 +61,9 @@ export function ExportMenu({ jobId, jobDir }: ExportMenuProps): JSX.Element {
       title: "Save calibration plot PDF",
     });
     if (canceled || !filePath) return;
+    // WR-04: separator-agnostic join (Windows `\`, POSIX `/`).
     await window.api.shell.copyFile(
-      jobDir + "/" + "calibration_plot.pdf",
+      joinUnder(jobDir, "calibration_plot.pdf"),
       filePath,
     );
   }

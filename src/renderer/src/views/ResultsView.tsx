@@ -48,6 +48,7 @@ import { ExportMenu } from "@/components/ExportMenu";
 import { CompareTab } from "./results/CompareTab";
 import { MatrixTab } from "./results/MatrixTab";
 import { FilesTab } from "./results/FilesTab";
+import { joinUnder } from "@/lib/path-basename";
 
 const TABS: TabDef[] = [
   { id: "compare", label: "Compare" },
@@ -139,7 +140,8 @@ export default function ResultsView(): JSX.Element {
     const errorMessage = lastError?.message ?? "";
 
     async function openLog(): Promise<void> {
-      const logPath = currentJob!.jobDir + "/log.ndjson";
+      // WR-04: use separator-agnostic join so Windows `\` paths stay consistent.
+      const logPath = joinUnder(currentJob!.jobDir, "log.ndjson");
       await window.api.shell.openPath(logPath);
     }
 

@@ -28,6 +28,7 @@
  */
 import { ExternalLink } from "lucide-react";
 import { useAppStore } from "@/store";
+import { basename, joinUnder } from "@/lib/path-basename";
 
 /**
  * Canonical filename list (UI-SPEC §Layout View 3 Files tab). Order
@@ -81,17 +82,17 @@ export function FilesTab(): JSX.Element {
   const currentResultFiles = useAppStore((s) => s.currentResultFiles);
 
   // Build the resolved list in canonical order. Cross-reference each
-  // canonical filename against currentResultFiles (matched by basename
-  // suffix) and fall back to a hardcoded "—" row when the metadata is
-  // not in the store.
+  // canonical filename against currentResultFiles (matched by basename;
+  // WR-04: separator-agnostic so Windows `\` paths match too) and fall
+  // back to a hardcoded "—" row when the metadata is not in the store.
   const resolved: ResolvedFile[] = FILE_ORDER.map((name): ResolvedFile => {
-    const found = currentResultFiles?.find((f) => f.path.endsWith("/" + name));
+    const found = currentResultFiles?.find((f) => basename(f.path) === name);
     if (found) {
       return { name, path: found.path, bytes: found.bytes, mtime: found.mtime };
     }
     return {
       name,
-      path: currentJob?.jobDir ? currentJob.jobDir + "/" + name : "",
+      path: currentJob?.jobDir ? joinUnder(currentJob.jobDir, name) : "",
       bytes: -1,
       mtime: "",
     };

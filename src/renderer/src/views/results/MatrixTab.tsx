@@ -24,6 +24,7 @@ import { ExternalLink } from "lucide-react";
 import { useAppStore } from "@/store";
 import { MatrixTable } from "@/components/MatrixTable";
 import { buildMatrixRows } from "@/lib/results-transform";
+import { basename, joinUnder } from "@/lib/path-basename";
 
 const ALGO_DISPLAY: Record<string, string> = {
   eava: "EAVA",
@@ -67,10 +68,11 @@ export function MatrixTab(): JSX.Element | null {
   // the store's currentResultFiles when present (each entry's `path` is
   // already absolute and set by `readResult` in main); fall back to
   // joining currentJob.jobDir manually when the metadata is missing.
+  // WR-04: use separator-agnostic basename so Windows `\` paths match.
   function pdfPath(): string | null {
-    const entry = currentResultFiles?.find((f) => f.path.endsWith("calibration_plot.pdf"));
+    const entry = currentResultFiles?.find((f) => basename(f.path) === "calibration_plot.pdf");
     if (entry) return entry.path;
-    if (currentJob?.jobDir) return currentJob.jobDir + "/calibration_plot.pdf";
+    if (currentJob?.jobDir) return joinUnder(currentJob.jobDir, "calibration_plot.pdf");
     return null;
   }
 
