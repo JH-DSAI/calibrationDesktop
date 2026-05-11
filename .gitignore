@@ -12,3 +12,9 @@ out/
 
 .DS_Store
 Thumbs.db
+
+# R worker — platform-specific Stan compiled models, R session artifacts
+tmp/
+*.rds
+.Rhistory
+.RData
