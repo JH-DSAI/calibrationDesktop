@@ -95,8 +95,16 @@ export default function ProgressView(): JSX.Element {
 
   // Re-derive the active phase from the latest progress event so we know
   // whether to show the MCMC bar.
+  // WR-10: cap the backward scan to the last 64 entries. With ~10 events/sec
+  // and a 5000-entry cap on the store, the unbounded scan walks the full
+  // array on each tick (50k iterations/sec at steady state). 64 is large
+  // enough to skip any plausible run of trailing non-progress events
+  // (mostly `done` is the only non-progress terminator) while keeping the
+  // re-render cost O(1) per tick.
   const latestPhase = useMemo(() => {
-    for (let i = progressEvents.length - 1; i >= 0; i--) {
+    const start = progressEvents.length - 1;
+    const end = Math.max(0, start - 64);
+    for (let i = start; i >= end; i--) {
       const e = progressEvents[i];
       if (e && e.type === "progress") return e.phase;
     }
