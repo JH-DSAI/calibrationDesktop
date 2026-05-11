@@ -98,6 +98,24 @@ Plans:
 4. Invalid inputs (e.g., `nBurn ≥ nMCMC`) are blocked by the form before submission
 5. Results view shows correct CSMF chart, table with CIs, and misclassification matrix
 
+**Plans:** 7 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — electron-vite scaffold + shared TS contracts + Tailwind v4 @theme tokens (UI-10)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — App shell: top-bar nav, Zustand store, electron-log, ErrorBoundary, window-title IPC (UI-10, JOB-07)
+- [ ] 02-03-PLAN.md — Main-process Job Manager: spawn Rscript, ndjson parser, cancel, result reader, export zip (JOB-01..05, JOB-07)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-04-PLAN.md — New-job form: D-01 single-page layout, D-02 inline validation, D-03 drag-drop + Browse, D-04 row-errors banner (UI-01, UI-02, UI-09, UI-10)
+- [ ] 02-05-PLAN.md — Progress view: phase strip + MCMC bar + log + cancel modal + done/failed/cancelled banners (UI-03, UI-09, UI-10)
+- [ ] 02-06-PLAN.md — Results view: Compare/Matrix/Files tabs, Recharts chart, ExportMenu (UI-04, UI-05, UI-07, UI-09, UI-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-07-PLAN.md — End-to-end smoke test on macOS dev (EAVA sample, cancel, invalid inputs, export, JOB-07 audit) — validates all five ROADMAP success criteria
+
 **Out of scope for this phase:** Windows packaging, ensemble multi-file UI, job history.
 
 ---
