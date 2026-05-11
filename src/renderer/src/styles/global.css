@@ -1,0 +1,44 @@
+/* Fonts must be declared via @font-face before any rule references them. */
+@import "./fonts.css";
+
+/* Tailwind v4 — CSS-first config. No tailwind.config.ts; tokens come from @theme below. */
+@import "tailwindcss";
+
+@theme {
+  /* Brand palette — JHU (UI-SPEC §Color). */
+  --color-jhu-heritage: #002D72;
+  --color-jhu-spirit:   #68ACE5;
+  --color-jhu-gold:     #CFB87C;
+
+  /* Font families — UI-SPEC §Typography. */
+  --font-display: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+  --font-sans:    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace;
+
+  /* Spacing scale — strict 4-multiples (UI-SPEC §Spacing Scale). */
+  --spacing-1:  4px;
+  --spacing-2:  8px;
+  --spacing-4:  16px;
+  --spacing-6:  24px;
+  --spacing-8:  32px;
+  --spacing-12: 48px;
+  --spacing-16: 64px;
+}
+
+/* Body uses the sans (Inter) typeface; serif is reserved for Display + Heading roles. */
+body {
+  font-family: var(--font-sans);
+  color: #111827;
+  background-color: #F9FAFB;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * Component layer — empty in Plan 02-01.
+ * Populated by view plans (02-04 / 02-05 / 02-06) with the four UI-SPEC class-groupings:
+ *   .btn-primary, .btn-secondary, .btn-destructive, .field-error
+ */
+@layer components {
+}
