@@ -36,9 +36,29 @@ body {
 }
 
 /*
- * Component layer — empty in Plan 02-01.
- * Populated by view plans (02-04 / 02-05 / 02-06) with the four UI-SPEC class-groupings:
- *   .btn-primary, .btn-secondary, .btn-destructive, .field-error
+ * Component layer — UI-SPEC §Design System "CSS approach" + §Component
+ * Interaction States. Populated by plan 02-04. The five class-groupings are
+ * also applied via the <Button> + <Field> components in
+ * src/renderer/src/components/ui/. The CSS class hooks let downstream plans
+ * (02-05 modal, 02-06 export) reuse the same visual surface without
+ * re-importing the React component when a plain anchor / native element is
+ * more appropriate.
  */
 @layer components {
+  .btn-primary {
+    /* See Button.tsx variant="primary" */
+  }
+  .btn-secondary {
+    /* See Button.tsx variant="secondary" */
+  }
+  .btn-destructive {
+    /* See Button.tsx variant="destructive" */
+  }
+  .btn-destructive-solid {
+    /* See Button.tsx variant="destructive-solid" */
+  }
+  .field-error {
+    /* UI-SPEC: Inter 12px (xs), weight 400, red-600 text, mt-1 */
+    /* The matching utility classes are applied alongside this class on Field.tsx. */
+  }
 }

@@ -9,6 +9,7 @@ dist/
 build/
 out/
 tests/main/_build/
+tests/renderer/_build/
 *.log
 
 .DS_Store
