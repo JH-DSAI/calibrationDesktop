@@ -1,13 +1,13 @@
-# bootstrap.ps1 — Idempotent R 4.4.1 + Rtools44 installer for calib-win01
+# bootstrap.ps1 - Idempotent R 4.4.1 + Rtools44 installer for calib-win01
 # Run: powershell -ExecutionPolicy Bypass -File C:\Users\azureuser\bootstrap\bootstrap.ps1
-# DESIGN.md §4.1, §4.2 / AUTOMATION.md §5.2
+# DESIGN.md S4.1, S4.2 / AUTOMATION.md S5.2
 # Idempotent: detects existing installs and skips re-download.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 Write-Host "=== calib-win01 bootstrap.ps1 starting ===" -ForegroundColor Cyan
-Write-Host "Timestamp: $(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssZ' -AsUTC)"
+Write-Host "Timestamp: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
 
 # ---------------------------------------------------------------------------
 # 1. Detect and install R 4.4.1
@@ -18,7 +18,7 @@ $RscriptExe = "$RInstallPath\bin\Rscript.exe"
 
 Write-Host "`n--- R $RVersion ---"
 if (Test-Path $RscriptExe) {
-    Write-Host "R $RVersion already installed at $RscriptExe — skipping download."
+    Write-Host "R $RVersion already installed at $RscriptExe - skipping download."
 } else {
     Write-Host "R $RVersion not found. Downloading..."
     $RInstaller = "$env:TEMP\R-$RVersion-win.exe"
@@ -56,7 +56,7 @@ $GccPath = "$RtoolsPath\x86_64-w64-mingw32.static.posix\bin\gcc.exe"
 
 Write-Host "`n--- Rtools44 ---"
 if ((Test-Path $RtoolsMakePath) -or (Test-Path $GccPath)) {
-    Write-Host "Rtools44 already installed at $RtoolsPath — skipping download."
+    Write-Host "Rtools44 already installed at $RtoolsPath - skipping download."
 } else {
     Write-Host "Rtools44 not found. Downloading..."
     $RtoolsInstaller = "$env:TEMP\rtools44.exe"
@@ -117,7 +117,7 @@ if (-not (Test-Path $MakevarsPath)) {
     Set-Content -Path $MakevarsPath -Value "BINPREF=C:/rtools44/x86_64-w64-mingw32.static.posix/bin/"
     Write-Host "Created $MakevarsPath"
 } else {
-    Write-Host "`n$MakevarsPath already exists — skipping."
+    Write-Host "`n$MakevarsPath already exists - skipping."
 }
 
 # ---------------------------------------------------------------------------
@@ -134,5 +134,5 @@ if (-not (Test-Path $userLibPath)) {
 
 Write-Host "`n=== bootstrap.ps1 complete ===" -ForegroundColor Green
 Write-Host "R $RVersion and Rtools44 are present and verified."
-Write-Host "Timestamp: $(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssZ' -AsUTC)"
+Write-Host "Timestamp: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
 exit 0

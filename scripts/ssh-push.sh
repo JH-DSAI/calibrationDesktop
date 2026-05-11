@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ssh-push.sh — Push a file from Mac dev to calib-win01 via sshpass+scp
 # Usage: bash scripts/ssh-push.sh <local-path> <remote-path>
-#   <remote-path> uses the OpenSSH forward-slash form: /c/Users/azureuser/...
+#   <remote-path> uses Windows forward-slash form: C:/Users/azureuser/...
+#   (the /c/... MSYS form does NOT work with Windows OpenSSH scp target paths)
 # Reads AZURE_VM_PASSWORD from .env in the project root (never hardcodes credentials).
 # Pattern: AUTOMATION.md §4.1.1 + §2.4
 
@@ -46,20 +47,31 @@ if [ ! -f "$LOCAL_PATH" ]; then
   exit 1
 fi
 
-# Ensure the remote directory exists before copying
-REMOTE_DIR="$(dirname "$REMOTE_PATH")"
+# Normalize path: convert /c/Users/... → C:/Users/... for Windows OpenSSH compatibility
+# Windows OpenSSH scp requires C:/... style paths, not /c/... MSYS paths.
+WIN_PATH="$REMOTE_PATH"
+if echo "$REMOTE_PATH" | grep -Eq '^/([a-zA-Z])/'; then
+  DRIVE_LETTER=$(echo "$REMOTE_PATH" | sed 's|^/\([a-zA-Z]\)/.*|\1|' | tr '[:lower:]' '[:upper:]')
+  REST=$(echo "$REMOTE_PATH" | sed 's|^/[a-zA-Z]/||')
+  WIN_PATH="${DRIVE_LETTER}:/${REST}"
+fi
+
+# Ensure the remote directory exists via PowerShell (mkdir -p fails on Windows OpenSSH)
+WIN_DIR="$(dirname "$WIN_PATH")"
+# Convert to backslash for PowerShell New-Item
+PS_DIR=$(echo "$WIN_DIR" | sed 's|/|\\\\|g')
 
 export SSHPASS="$AZURE_VM_PASSWORD"
 sshpass -e ssh \
   -o StrictHostKeyChecking=no \
   -o ConnectTimeout=30 \
   "$VM_USER@$VM_HOST" \
-  "mkdir -p '$REMOTE_DIR'"
+  "powershell -Command \"New-Item -ItemType Directory -Force -Path '${WIN_DIR}' | Out-Null\""
 
 sshpass -e scp \
   -o StrictHostKeyChecking=no \
   -o ConnectTimeout=30 \
   "$LOCAL_PATH" \
-  "$VM_USER@$VM_HOST:$REMOTE_PATH"
+  "$VM_USER@$VM_HOST:$WIN_PATH"
 
 echo "Pushed $LOCAL_PATH -> $VM_USER@$VM_HOST:$REMOTE_PATH"
