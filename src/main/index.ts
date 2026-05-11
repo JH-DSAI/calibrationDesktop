@@ -20,8 +20,32 @@ import { mainLogger } from "./logging";
 import { IPC } from "../shared/ipc-channels";
 import { resolveRscriptPath } from "./jobs/rscript";
 import { registerJobIpc } from "./jobs/manager";
-import { jobDir as resolveJobDir } from "./jobs/paths";
+import { jobDir as resolveJobDir, jobsRoot } from "./jobs/paths";
 import { zipJobDir } from "./jobs/export";
+
+/**
+ * WR-01 / WR-02 — Path allowlist guard. Renderer-supplied paths for the
+ * `shell:open-path` and `shell:copy-file` handlers MUST resolve to a
+ * descendant of the jobs root (or be the jobs root itself). The renderer
+ * today only passes paths derived from main's stat() (job-dir relative),
+ * but the IPC surface enforces the contract independent of the renderer
+ * so a future regression cannot escalate into an "open arbitrary file"
+ * gadget.
+ *
+ * Returns the canonical absolute path on success, null on rejection.
+ * Logging is JOB-07 safe — only the rejection reason is logged, never the
+ * caller-supplied path (which could otherwise leak user-CSV-derived data).
+ */
+function resolveJobsRootPath(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  const root = jobsRoot();
+  const resolved = path.resolve(raw);
+  // Allow the root itself OR any descendant. `startsWith(root + sep)` is the
+  // safe prefix check (`startsWith(root)` would falsely allow `/jobsroot2/x`).
+  if (resolved === root) return resolved;
+  if (resolved.startsWith(root + path.sep)) return resolved;
+  return null;
+}
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -140,8 +164,19 @@ app.whenReady().then(() => {
 
   // shell:open-path — open a file in the OS-default viewer (e.g., Preview
   // on macOS for calibration_plot.pdf per D-17).
+  // WR-01 / WR-03: reject non-string inputs and constrain to the jobs-root
+  // allowlist. The renderer never legitimately needs to open a file outside
+  // a job directory; rejecting other paths defends against any future
+  // regression that would pass user-derived input here.
   ipcMain.handle(IPC.shellOpenPath, async (_e, p: unknown) => {
-    return await shell.openPath(String(p));
+    const resolved = resolveJobsRootPath(p);
+    if (resolved === null) {
+      // JOB-07 safe: we log the reason only, never the caller-supplied raw
+      // payload (which could be user-CSV-derived in a regressed renderer).
+      mainLogger.warn("open-path-rejected", { reason: "outside jobs root" });
+      return "rejected: path outside jobs root";
+    }
+    return await shell.openPath(resolved);
   });
 
   // shell:export-zip — Results view "Export full job zip" (D-17).
@@ -154,14 +189,32 @@ app.whenReady().then(() => {
   );
 
   // shell:copy-file — Results view "Export CSV/PDF" copy operation (D-17).
+  // WR-02: the `src` MUST resolve under jobsRoot. We deliberately do NOT
+  // restrict `dest` — it always comes from dialog.showSaveDialog above (the
+  // user's OS-blessed choice), and constraining it to a single directory
+  // would break the legitimate Export flows. If the renderer ever calls
+  // copyFile with a dest that didn't come from showSaveDialog, that is a
+  // separate renderer bug, not a main-side authorization bypass.
   ipcMain.handle(
     IPC.shellCopyFile,
     async (
       _e,
-      args: { src: string; dest: string },
+      args: { src: unknown; dest: unknown },
     ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const src = resolveJobsRootPath(args?.src);
+      if (src === null) {
+        mainLogger.warn("copy-file-rejected", { reason: "src outside jobs root" });
+        return { ok: false, error: "Source path is not inside a job directory." };
+      }
+      const dest = typeof args?.dest === "string" && args.dest.length > 0
+        ? args.dest
+        : null;
+      if (dest === null) {
+        mainLogger.warn("copy-file-rejected", { reason: "dest missing or not a string" });
+        return { ok: false, error: "Destination path is required." };
+      }
       try {
-        await fs.copyFile(String(args.src), String(args.dest));
+        await fs.copyFile(src, dest);
         return { ok: true };
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : String(e);
