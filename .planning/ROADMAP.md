@@ -52,7 +52,7 @@ Plans:
 - [x] 01-06-PLAN.md — Provision calib-win01: install R/Rtools/packages, recompile Stan, inventory 48 matrices (WORK-08)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-04-PLAN.md — vacalibration() invocation + MCMC progress + no-silent-fallback + Stan compile/load (WORK-04, WORK-06, WORK-08, WORK-09, WORK-11)
+- [x] 01-04-PLAN.md — vacalibration() invocation + MCMC progress + no-silent-fallback + Stan compile/load (WORK-04, WORK-06, WORK-08, WORK-09, WORK-11)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-05-PLAN.md — Output writers: result.json, calibration_summary.csv, misclass_matrix.csv (WORK-10)
