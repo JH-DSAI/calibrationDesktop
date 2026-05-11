@@ -15,9 +15,11 @@
 #   3. Open ndjson emitter at <out>/log.ndjson
 #   4. Read + validate input CSV
 #   5. Single-algorithm calibration (cause mapping + Stan + MCMC)
-#   6. Echo normalized job.json to output directory
-#   7. Emit final "done" terminator event
-#   8. Close emitter + exit 0
+#   6. Write output contract files (result.json, summary CSV, misclass CSV)
+#   7. Echo normalized job.json to output directory
+#   8. Output-contract guard: verify all six DESIGN.md §3.7 files exist
+#   9. Emit final "done" terminator event
+#  10. Close emitter + exit 0
 #
 # All helpers are sourced from worker/pipeline/ resolved relative to THIS
 # script's own directory (cwd-independent) — so the Phase 3 installer can
@@ -54,6 +56,7 @@ source(file.path(pipeline_dir, "cause_mapping.R"))  # map_causes_to_broad (+ hel
 source(file.path(pipeline_dir, "missing_matrix.R")) # check_matrix_available, matrix_unavailable_error
 source(file.path(pipeline_dir, "stan_progress.R"))  # ensure_stan_models, with_mcmc_progress_capture
 source(file.path(pipeline_dir, "calibration.R"))    # run_single_algorithm_calibration
+source(file.path(pipeline_dir, "outputs.R"))        # build_result_object, write_result_json, write_summary_csv, write_misclass_csv
 
 # ---------------------------------------------------------------------------
 # Main execution wrapped in tryCatch so uncaught errors produce a clean exit.
@@ -133,28 +136,50 @@ tryCatch({
   # -----------------------------------------------------------------
   # Step 5: Single-algorithm calibration (WORK-04, WORK-06, WORK-08,
   #         WORK-09, WORK-11, D-05, D-06)
+  #
+  # Steps 5b-5d (output writers) are inside the SAME tryCatch so that any
+  # writer error is treated identically to a calibration error: frozen
+  # wording emitted, emitter closed, exit 1.
   # -----------------------------------------------------------------
-  calib_result <- tryCatch(
-    run_single_algorithm_calibration(job, csv_df, emitter),
-    error = function(e) {
-      # Route condition type to appropriate frozen wording
-      if (inherits(e, "stan_load_failure")) {
-        ndjson_emit(emitter, "error", "stan-load", frozen_error("stan_load_failure"))
-        ndjson_close(emitter)
-        exit_with(1L, frozen_error("stan_load_failure"))
+  calib_result <- tryCatch({
+    pipeline_result <- run_single_algorithm_calibration(job, csv_df, emitter)
 
-      } else if (inherits(e, "missing_matrix")) {
-        # Error was already emitted in run_single_algorithm_calibration Step 1
-        ndjson_close(emitter)
-        exit_with(1L, conditionMessage(e))
+    # ---------------------------------------------------------------
+    # Step 5b: Build result object (DESIGN.md §3.7 schema)
+    # ---------------------------------------------------------------
+    result_obj <- build_result_object(pipeline_result)
 
-      } else {
-        ndjson_emit(emitter, "error", "vacalibration", conditionMessage(e))
-        ndjson_close(emitter)
-        exit_with(1L, frozen_error("r_crash"))
-      }
+    # ---------------------------------------------------------------
+    # Step 5c: Write all three programmatically-created output files.
+    #          calibration_plot.pdf was opened/written/closed by
+    #          run_single_algorithm_calibration (Plan 04 Step 4/6).
+    #          job.json is written in Step 6 below.
+    #          log.ndjson is stream-written by the emitter — no explicit write.
+    # ---------------------------------------------------------------
+    write_result_json(result_obj, args$out_dir, emitter)
+    write_summary_csv(result_obj, args$out_dir, emitter)
+    write_misclass_csv(result_obj, args$out_dir, emitter)
+
+    result_obj   # return for downstream use (unused currently; reserved for Phase 4)
+  },
+  error = function(e) {
+    # Route condition type to appropriate frozen wording
+    if (inherits(e, "stan_load_failure")) {
+      ndjson_emit(emitter, "error", "stan-load", frozen_error("stan_load_failure"))
+      ndjson_close(emitter)
+      exit_with(1L, frozen_error("stan_load_failure"))
+
+    } else if (inherits(e, "missing_matrix")) {
+      # Error was already emitted in run_single_algorithm_calibration Step 1
+      ndjson_close(emitter)
+      exit_with(1L, conditionMessage(e))
+
+    } else {
+      ndjson_emit(emitter, "error", "vacalibration", conditionMessage(e))
+      ndjson_close(emitter)
+      exit_with(1L, frozen_error("r_crash"))
     }
-  )
+  })
 
   # -----------------------------------------------------------------
   # Step 6: Echo normalized job.json to output directory
@@ -162,12 +187,37 @@ tryCatch({
   echo_job_to_outdir(job, args$out_dir)
 
   # -----------------------------------------------------------------
-  # Step 7: Final "done" terminator event (Phase 2 job manager gate)
+  # Step 7: Output-contract guard (WORK-10 / T-05-01 mitigation).
+  #
+  # Verify all six DESIGN.md §3.7 files exist before emitting "done".
+  # A missing file means a writer failed silently; fail loudly here
+  # so Phase 2's result_reader never encounters a partial output set.
+  # -----------------------------------------------------------------
+  expected_files <- file.path(args$out_dir, c(
+    "job.json",
+    "result.json",
+    "log.ndjson",
+    "calibration_summary.csv",
+    "misclass_matrix.csv",
+    "calibration_plot.pdf"
+  ))
+  missing_files <- expected_files[!file.exists(expected_files)]
+  if (length(missing_files) > 0L) {
+    msg <- paste("Output contract violation: missing files:",
+                 paste(basename(missing_files), collapse = ", "))
+    ndjson_emit(emitter, "error", "post-processing", msg)
+    ndjson_close(emitter)
+    exit_with(1L, msg)
+  }
+
+  # -----------------------------------------------------------------
+  # Step 8: Final "done" terminator event (Phase 2 job manager gate).
+  # MUST be emitted AFTER the contract guard passes.
   # -----------------------------------------------------------------
   ndjson_emit(emitter, "done", "done", "Calibration complete")
 
   # -----------------------------------------------------------------
-  # Step 8: Close emitter + exit 0
+  # Step 9: Close emitter + exit 0
   # -----------------------------------------------------------------
   ndjson_close(emitter)
   exit_with(0L)
