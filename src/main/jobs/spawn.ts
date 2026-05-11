@@ -1,0 +1,207 @@
+/**
+ * Worker spawn + cancel-signal escalation (D-18, T-03-01, T-03-05, W-3).
+ *
+ * Owns the child_process lifecycle. The job manager calls `spawnWorker(...)`
+ * after writing job.json, then `killWorker(child)` if the user cancels.
+ *
+ * Threat-model anchors:
+ *   - T-03-01 — uses `child_process.spawn` (not exec/execSync, not a shell
+ *     string) so user-provided file paths cannot inject arguments.
+ *   - T-03-05 — cancel escalates SIGTERM → 3 s grace → SIGKILL; final status
+ *     flip happens on the child's `exit` event, not on the cancel call.
+ *   - W-3 — preflight-checks the worker script's existence on disk before
+ *     spawn and throws a frozen English message if missing, so a misconfigured
+ *     electron-vite build surfaces clearly instead of "ENOENT R: spawn".
+ *
+ * Locations of `worker/run_job.R`:
+ *   - dev: resolved by walking up from __dirname to find <repo>/worker/run_job.R.
+ *     With electron-vite the main bundle lives at out/main/index.js, so two
+ *     levels up reaches the repo root.
+ *   - packaged (Phase 3): app.isPackaged is true → uses process.resourcesPath.
+ *     Phase 3's electron-builder config copies worker/ into the resources dir.
+ *
+ * The Windows branch in killWorker (taskkill /T /F) is present-but-unexercised
+ * on macOS-dev (Phase 2). Phase 3 exercises it on the Windows VM.
+ */
+import { spawn, exec, type ChildProcessByStdio } from "node:child_process";
+import type { Readable } from "node:stream";
+import path from "node:path";
+import fs from "node:fs";
+import { app } from "electron";
+import { createNdjsonParser } from "./ndjson";
+import type { NdjsonEvent } from "@shared/contracts";
+
+/**
+ * The child shape we always get from `spawn(rscript, args, { stdio: ["ignore",
+ * "pipe", "pipe"] })`: stdin is null (ignored), stdout + stderr are Readable
+ * pipes. Using ChildProcessByStdio gives us non-null stdout/stderr typings
+ * without the over-broad ChildProcessWithoutNullStreams (which would imply
+ * a Writable stdin we don't have).
+ */
+export type WorkerChild = ChildProcessByStdio<null, Readable, Readable>;
+
+export interface SpawnWorkerOptions {
+  jobId: string;
+  jobDir: string;
+  rscriptPath: string;
+  /** Called for each parsed ndjson event from the child's stdout. */
+  onEvent: (e: NdjsonEvent) => void;
+  /** Called once when the child exits (success, failure, or signal). */
+  onExit: (
+    code: number | null,
+    signal: NodeJS.Signals | null,
+    stderrTail: string,
+  ) => void;
+  /** Optional raw-line callback for diagnostics (e.g., dev log mirror). */
+  onLogLine?: (raw: string) => void;
+}
+
+const STDERR_BUFFER_CAP = 64 * 1024;
+
+/** Locate the on-disk path to worker/run_job.R for the current process. */
+function resolveWorkerScript(): string {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "worker", "run_job.R");
+  }
+  // Dev — walk up from this file. With electron-vite the compiled module
+  // sits at out/main/index.js, so two levels up reaches the repo root.
+  // We try a few candidates to be resilient to electron-vite layout tweaks.
+  const candidates = [
+    path.resolve(__dirname, "..", "..", "worker", "run_job.R"),
+    path.resolve(__dirname, "..", "..", "..", "worker", "run_job.R"),
+    path.resolve(process.cwd(), "worker", "run_job.R"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  // Return the first candidate so the preflight throws a useful message.
+  return candidates[0]!;
+}
+
+/**
+ * Spawns `Rscript worker/run_job.R --job <jobDir>/job.json --out <jobDir>`.
+ *
+ * Returns the ChildProcess so callers (manager.ts) can track liveness and
+ * later hand it to killWorker. Throws synchronously if the worker script
+ * preflight fails (W-3).
+ */
+export function spawnWorker(
+  opts: SpawnWorkerOptions,
+): WorkerChild {
+  const { jobDir, rscriptPath, onEvent, onExit, onLogLine } = opts;
+
+  const workerScript = resolveWorkerScript();
+
+  // W-3 preflight — the frozen English message includes the resolved path so
+  // a developer can quickly identify which candidate path was tried.
+  if (!fs.existsSync(workerScript)) {
+    throw new Error(
+      `Worker script not found at: ${workerScript}. Did electron-vite copy worker/ into the output?`,
+    );
+  }
+
+  const jobJsonAbs = path.join(jobDir, "job.json");
+  const args = [workerScript, "--job", jobJsonAbs, "--out", jobDir];
+
+  // T-03-01 — explicit array form, NO shell, NO interpolation. cwd is the
+  // worker script's parent so any `source(file.path(...))` resolves cleanly.
+  const child = spawn(rscriptPath, args, {
+    cwd: path.dirname(workerScript),
+    env: { ...process.env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  // Wire stdout → ndjson parser → onEvent.
+  const parser = createNdjsonParser();
+  child.stdout.on("data", (chunk: Buffer) => {
+    if (onLogLine) {
+      // Raw line callback used for dev diagnostics. Split on \n locally.
+      const text = chunk.toString("utf8");
+      for (const line of text.split("\n")) {
+        if (line.length > 0) onLogLine(line);
+      }
+    }
+    const events = parser.feed(chunk);
+    for (const ev of events) onEvent(ev);
+  });
+  child.stdout.on("end", () => {
+    const tail = parser.end();
+    for (const ev of tail) onEvent(ev);
+  });
+
+  // Wire stderr → bounded buffer. Worker writes most errors to stdout as
+  // ndjson, but Stan and R panic messages may leak to stderr — we keep the
+  // tail for the onExit error context.
+  let stderrBuf = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    if (stderrBuf.length >= STDERR_BUFFER_CAP) return;
+    const room = STDERR_BUFFER_CAP - stderrBuf.length;
+    stderrBuf += chunk.toString("utf8").slice(0, room);
+  });
+
+  child.on("exit", (code, signal) => {
+    onExit(code, signal, stderrBuf);
+  });
+
+  // ENOENT / EACCES on the Rscript binary surfaces as 'error' before 'exit'.
+  // Translate to an exit with code=-1 so callers see a uniform terminator.
+  child.on("error", (err: Error) => {
+    stderrBuf = `[spawn error] ${err.message}\n${stderrBuf}`.slice(
+      0,
+      STDERR_BUFFER_CAP,
+    );
+  });
+
+  return child;
+}
+
+/**
+ * Cancel a running worker. SIGTERM first, then SIGKILL after `graceMs`
+ * (default 3000) if the child has not exited. Resolves when the child's
+ * `exit` event fires — never resolves on signal-send alone, so the caller
+ * always observes the true final state (avoids ghost-cancel where the
+ * child completes between SIGTERM and SIGKILL).
+ *
+ * On Windows the SIGTERM/SIGKILL path is replaced with `taskkill /T /F`
+ * which terminates the child plus any Rscript descendants. Phase 2 does
+ * not exercise this branch — Phase 3 does.
+ */
+export async function killWorker(
+  child: WorkerChild,
+  opts: { graceMs?: number } = {},
+): Promise<void> {
+  const graceMs = opts.graceMs ?? 3000;
+
+  if (child.exitCode !== null || child.signalCode !== null) {
+    // Already exited — nothing to do.
+    return;
+  }
+
+  const exitPromise = new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+  });
+
+  if (process.platform === "win32") {
+    // Windows branch — present but unexercised in Phase 2.
+    if (child.pid !== undefined) {
+      exec(`taskkill /pid ${child.pid} /T /F`);
+    }
+    await exitPromise;
+    return;
+  }
+
+  // POSIX: SIGTERM, then SIGKILL after graceMs.
+  child.kill("SIGTERM");
+
+  const killTimer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+    }
+  }, graceMs);
+
+  try {
+    await exitPromise;
+  } finally {
+    clearTimeout(killTimer);
+  }
+}

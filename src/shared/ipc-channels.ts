@@ -25,6 +25,15 @@ export const IPC = {
   shellSetTitle: "shell:set-title",
   shellLogError: "shell:log-error",
   shellProbeRscript: "shell:probe-rscript",
+  // Plan 02-03 — main-process shell utility channels exposed to the
+  // renderer via `window.api.shell.*`. The B-3 backfill (shellShowOpenDialog)
+  // is registered here so 02-04's FileDropZone can request an absolute path
+  // from `dialog.showOpenDialog` without spawning a renderer-side picker.
+  shellOpenPath: "shell:open-path",
+  shellShowOpenDialog: "shell:show-open-dialog",
+  shellShowSaveDialog: "shell:show-save-dialog",
+  shellExportZip: "shell:export-zip",
+  shellCopyFile: "shell:copy-file",
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];

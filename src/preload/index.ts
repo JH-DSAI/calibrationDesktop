@@ -1,22 +1,75 @@
-// Preload bridge — exposes a minimal, typed `window.api` surface to the
-// renderer via `contextBridge.exposeInMainWorld`. Plan 02-02 wires the SHELL
-// channels (set-title, log-error, probe-rscript). Plan 02-03 will extend the
-// same `api` object with `api.jobs.{start, cancel, getResult}` and the
-// `api.onProgress` subscription helper.
+// Preload bridge — exposes a typed `window.api` surface to the renderer via
+// `contextBridge.exposeInMainWorld`. Plan 02-02 wired the SHELL channels
+// (set-title, log-error, probe-rscript). Plan 02-03 extends `api` with:
+//   - window.api.job.{start, cancel, result, onProgress}
+//   - window.api.shell.{openPath, showOpenDialog, showSaveDialog,
+//                       exportJobZip, copyFile}
 //
 // Security:
 //   - No `eval`, no Function constructor (T-02-03).
 //   - We hand the renderer only thin wrappers around `ipcRenderer.send` /
-//     `.invoke`. The renderer cannot reach Node, fs, or child_process.
+//     `.invoke` / `.on`. The renderer cannot reach Node, fs, or child_process.
 //   - shell:set-title and shell:log-error are FIRE-AND-FORGET (`.send`).
-//     They never resolve a Promise so the renderer cannot wait for / observe
-//     a main-process response.
+//   - job:* and shell utility channels are `.invoke` / request-response.
+//   - job:progress is an event channel (`ipcRenderer.on`); `onProgress(fn)`
+//     returns an unsubscribe function so React components can clean up
+//     listeners on unmount without leaking.
 import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc-channels";
+import type {
+  JobJson,
+  NdjsonEvent,
+  ResultFileMeta,
+  ResultJson,
+} from "@shared/contracts";
 
 type ProbeResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
+
+type JobStartResult =
+  | { ok: true; jobId: string; jobDir: string }
+  | { ok: false; error: string };
+
+type JobCancelResult = { ok: true } | { ok: false; error: string };
+
+type JobResultResult =
+  | { ok: true; result: ResultJson; files: ResultFileMeta[] }
+  | { ok: false; error: string };
+
+type CopyFileResult = { ok: true } | { ok: false; error: string };
+
+type ExportZipResult = { ok: true } | { ok: false; error: string };
+
+interface ShowOpenDialogOptions {
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+  properties?: Array<
+    | "openFile"
+    | "openDirectory"
+    | "multiSelections"
+    | "showHiddenFiles"
+    | "createDirectory"
+    | "promptToCreate"
+    | "noResolveAliases"
+    | "treatPackageAsDirectory"
+    | "dontAddToRecent"
+  >;
+  title?: string;
+  buttonLabel?: string;
+}
+
+interface ShowSaveDialogOptions {
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+  title?: string;
+  buttonLabel?: string;
+}
+
+interface JobProgressPayload {
+  jobId: string;
+  event: NdjsonEvent;
+}
 
 const api = {
   shell: {
@@ -33,12 +86,6 @@ const api = {
     /**
      * Probe whether the main process can locate an Rscript binary.
      * Returns `{ ok: true, path }` on success, `{ ok: false, error }` otherwise.
-     *
-     * NOTE: The HANDLER for IPC.shellProbeRscript is registered by plan 02-03
-     * (it needs `resolveRscriptPath` from src/main/jobs/rscript.ts). Until
-     * 02-03 lands, `ipcRenderer.invoke` will reject with "No handler
-     * registered for 'shell:probe-rscript'". We CATCH that here so App.tsx
-     * never sees an unhandled rejection on first launch during dev.
      */
     async probeRscript(): Promise<ProbeResult> {
       try {
@@ -48,7 +95,8 @@ const api = {
         return res;
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        // Detect the specific "no handler" race during dev startup.
+        // Detect the specific "no handler" race (kept from 02-02 for
+        // defense-in-depth; the 02-03 handler should always be present).
         if (/No handler registered/i.test(msg)) {
           return {
             ok: false,
@@ -57,6 +105,102 @@ const api = {
         }
         return { ok: false, error: msg };
       }
+    },
+
+    /** Open a file/URL in the OS-default viewer (D-17). */
+    async openPath(absolutePath: string): Promise<string> {
+      return (await ipcRenderer.invoke(
+        IPC.shellOpenPath,
+        absolutePath,
+      )) as string;
+    },
+
+    /** Show the native Open File dialog. Returns canceled + filePaths. */
+    async showOpenDialog(
+      opts: ShowOpenDialogOptions,
+    ): Promise<{ canceled: boolean; filePaths: string[] }> {
+      return (await ipcRenderer.invoke(
+        IPC.shellShowOpenDialog,
+        opts,
+      )) as { canceled: boolean; filePaths: string[] };
+    },
+
+    /** Show the native Save File dialog. */
+    async showSaveDialog(
+      opts: ShowSaveDialogOptions,
+    ): Promise<{ canceled: boolean; filePath?: string }> {
+      return (await ipcRenderer.invoke(
+        IPC.shellShowSaveDialog,
+        opts,
+      )) as { canceled: boolean; filePath?: string };
+    },
+
+    /** Package a job directory into a .zip at savePath (D-17). */
+    async exportJobZip(
+      jobId: string,
+      savePath: string,
+    ): Promise<ExportZipResult> {
+      return (await ipcRenderer.invoke(IPC.shellExportZip, {
+        jobId,
+        savePath,
+      })) as ExportZipResult;
+    },
+
+    /** Copy a file to another absolute path (D-17 single-file Export). */
+    async copyFile(src: string, dest: string): Promise<CopyFileResult> {
+      return (await ipcRenderer.invoke(IPC.shellCopyFile, {
+        src,
+        dest,
+      })) as CopyFileResult;
+    },
+  },
+
+  job: {
+    /**
+     * Start a calibration job. Main copies the CSV into the job dir, writes
+     * job.json (with the in-job csv_path), and spawns Rscript.          // JOB-07
+     */
+    async start(
+      jobJson: JobJson,
+      csvSourcePath: string,
+    ): Promise<JobStartResult> {
+      return (await ipcRenderer.invoke(IPC.jobStart, {
+        jobJson,
+        csvSourcePath,
+      })) as JobStartResult;
+    },
+
+    /** Cancel a running job. SIGTERM → 3 s grace → SIGKILL. */
+    async cancel(jobId: string): Promise<JobCancelResult> {
+      return (await ipcRenderer.invoke(IPC.jobCancel, {
+        jobId,
+      })) as JobCancelResult;
+    },
+
+    /** Read result.json + file metadata for a completed job. */
+    async result(jobId: string): Promise<JobResultResult> {
+      return (await ipcRenderer.invoke(IPC.jobResult, {
+        jobId,
+      })) as JobResultResult;
+    },
+
+    /**
+     * Subscribe to streaming ndjson events from the worker. The handler
+     * receives every event for every job — view code should filter by
+     * jobId (or use `subscribeProgress` in renderer/src/lib/job-api.ts).
+     * Returns an unsubscribe function — call on component unmount.
+     */
+    onProgress(handler: (payload: JobProgressPayload) => void): () => void {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        payload: JobProgressPayload,
+      ): void => {
+        handler(payload);
+      };
+      ipcRenderer.on(IPC.jobProgress, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC.jobProgress, listener);
+      };
     },
   },
 } as const;

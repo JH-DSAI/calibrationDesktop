@@ -5,19 +5,23 @@
 //   - IPC handlers for `shell:set-title` and `shell:log-error` (renderer → main one-way).
 //   - uncaughtException handler that funnels to the same logger.
 //
-// TODO(02-03): register `ipcMain.handle(IPC.shellProbeRscript, ...)` here once
-// `resolveRscriptPath` lands in `src/main/jobs/rscript.ts`. The preload bridge
-// (window.api.shell.probeRscript) is declared in 02-02 so the renderer's startup
-// gate (App.tsx) compiles today; until 02-03 lands, `invoke` will reject with
-// "No handler registered for 'shell:probe-rscript'" which the preload bridge
-// catches and surfaces as `{ ok: false, error: "Rscript probe handler not available" }`.
+// Plan 02-03 adds:
+//   - registerJobIpc() — job:start / job:cancel / job:result handlers (jobs/manager.ts).
+//   - ipcMain.handle(IPC.shellProbeRscript) using resolveRscriptPath() (W-6).
+//   - shell utility handlers: openPath / showOpenDialog / showSaveDialog /
+//     exportZip / copyFile (B-3 backfill + 02-06 hand-off).
 //
 // JOB-07: no log call below may include CSV row content or the user's
 // chosen csv_path. // JOB-07 redaction contract — see src/main/logging.ts.
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
+import fs from "node:fs/promises";
 import { mainLogger } from "./logging";
 import { IPC } from "../shared/ipc-channels";
+import { resolveRscriptPath } from "./jobs/rscript";
+import { registerJobIpc } from "./jobs/manager";
+import { jobDir as resolveJobDir } from "./jobs/paths";
+import { zipJobDir } from "./jobs/export";
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -94,6 +98,82 @@ app.whenReady().then(() => {
       mainLogger.error("renderer-error", { message, stack });
     },
   );
+
+  // shell:probe-rscript (W-6) — request/response. Renderer's startup gate
+  // calls this on mount; success → shell renders, failure → ErrorScreen.
+  // JOB-07 safe: payload contains no CSV data.
+  ipcMain.handle(IPC.shellProbeRscript, () => {
+    try {
+      const rscriptPath = resolveRscriptPath();
+      mainLogger.info("rscript-probe-ok", { path: rscriptPath });
+      return { ok: true as const, path: rscriptPath };
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      mainLogger.warn("rscript-probe-failed", { message });
+      return { ok: false as const, error: message };
+    }
+  });
+
+  // shell:show-open-dialog (B-3 backfill) — renderer's FileDropZone calls
+  // this to obtain an absolute path. The render-process file picker only
+  // gives the basename; we need the OS path to copy the CSV in.
+  ipcMain.handle(
+    IPC.shellShowOpenDialog,
+    async (_e, opts: Electron.OpenDialogOptions) => {
+      if (mainWindow) {
+        return await dialog.showOpenDialog(mainWindow, opts);
+      }
+      return await dialog.showOpenDialog(opts);
+    },
+  );
+
+  // shell:show-save-dialog — used by the Results view's Export menu (02-06).
+  ipcMain.handle(
+    IPC.shellShowSaveDialog,
+    async (_e, opts: Electron.SaveDialogOptions) => {
+      if (mainWindow) {
+        return await dialog.showSaveDialog(mainWindow, opts);
+      }
+      return await dialog.showSaveDialog(opts);
+    },
+  );
+
+  // shell:open-path — open a file in the OS-default viewer (e.g., Preview
+  // on macOS for calibration_plot.pdf per D-17).
+  ipcMain.handle(IPC.shellOpenPath, async (_e, p: unknown) => {
+    return await shell.openPath(String(p));
+  });
+
+  // shell:export-zip — Results view "Export full job zip" (D-17).
+  ipcMain.handle(
+    IPC.shellExportZip,
+    async (_e, args: { jobId: string; savePath: string }) => {
+      mainLogger.info("export-zip-requested", { jobId: args.jobId });
+      return await zipJobDir(resolveJobDir(args.jobId), args.savePath);
+    },
+  );
+
+  // shell:copy-file — Results view "Export CSV/PDF" copy operation (D-17).
+  ipcMain.handle(
+    IPC.shellCopyFile,
+    async (
+      _e,
+      args: { src: string; dest: string },
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      try {
+        await fs.copyFile(String(args.src), String(args.dest));
+        return { ok: true };
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e);
+        // JOB-07 safe: filename basenames are not user-CSV row content.
+        mainLogger.warn("copy-file-failed", { message });
+        return { ok: false, error: message };
+      }
+    },
+  );
+
+  // Job manager IPC (job:start / job:cancel / job:result).
+  registerJobIpc();
 
   createWindow();
 
