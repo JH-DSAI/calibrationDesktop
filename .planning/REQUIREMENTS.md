@@ -38,13 +38,13 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 
 ### Job manager + IPC
 
-- [ ] **JOB-01**: Job manager creates a unique job directory under the user data directory and writes `job.json` from the New-job form
-- [ ] **JOB-02**: Job manager spawns `Rscript.exe worker/run_job.R --job ... --out ...` as a child of the Electron main process (never the renderer)
-- [ ] **JOB-03**: Job manager parses ndjson stdout into typed progress events and pushes them to the renderer
-- [ ] **JOB-04**: Cancelling a job terminates the R child process and marks the job as cancelled
-- [ ] **JOB-05**: Result reader loads `result.json` + CSV + PDF metadata to populate the Results view
+- [x] **JOB-01**: Job manager creates a unique job directory under the user data directory and writes `job.json` from the New-job form
+- [x] **JOB-02**: Job manager spawns `Rscript.exe worker/run_job.R --job ... --out ...` as a child of the Electron main process (never the renderer)
+- [x] **JOB-03**: Job manager parses ndjson stdout into typed progress events and pushes them to the renderer
+- [x] **JOB-04**: Cancelling a job terminates the R child process and marks the job as cancelled
+- [x] **JOB-05**: Result reader loads `result.json` + CSV + PDF metadata to populate the Results view
 - [ ] **JOB-06**: Job history view lists local runs with status, created timestamp, parameters, plus actions: reopen, delete, open folder
-- [ ] **JOB-07**: Logs MUST NOT contain complete input rows — only phases, dimensions, parameter selections, warnings, errors
+- [x] **JOB-07**: Logs MUST NOT contain complete input rows — only phases, dimensions, parameter selections, warnings, errors
 
 ### Packaging + offline operation
 
@@ -103,12 +103,12 @@ Phase mapping populated during roadmap creation.
 | WORK-10 | Phase 1 | Pending |
 | WORK-11 | Phase 1 | Pending |
 | WORK-12 | Phase 1 | Pending |
-| JOB-01 | Phase 2 | Pending |
-| JOB-02 | Phase 2 | Pending |
-| JOB-03 | Phase 2 | Pending |
-| JOB-04 | Phase 2 | Pending |
-| JOB-05 | Phase 2 | Pending |
-| JOB-07 | Phase 2 | Pending |
+| JOB-01 | Phase 2 (02-03) | Complete |
+| JOB-02 | Phase 2 (02-03) | Complete |
+| JOB-03 | Phase 2 (02-03) | Complete |
+| JOB-04 | Phase 2 (02-03) | Complete |
+| JOB-05 | Phase 2 (02-03) | Complete |
+| JOB-07 | Phase 2 (02-03) | Complete |
 | UI-01 | Phase 2 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-03 | Phase 2 | Pending |
