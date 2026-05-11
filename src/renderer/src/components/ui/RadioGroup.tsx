@@ -47,10 +47,20 @@ export function RadioGroup({
       aria-invalid={ariaInvalid}
       className="flex flex-wrap items-start gap-6"
     >
-      {options.map((opt): ReactElement => {
+      {options.map((opt, idx): ReactElement => {
         const optionDisabled = disabled || !!opt.disabled;
         const checked = value === opt.value;
         const inputId = `${name}-${opt.value}`;
+        // WR-07 — when no value is selected, native radio groups give no
+        // member focus on Tab and arrow-key cycling does nothing. Hoist the
+        // first non-disabled option to tabIndex=0 so keyboard users can
+        // enter the group and arrow between options. When `value !== null`
+        // the browser handles tabIndex correctly on its own (the checked
+        // member is tabbable, others are not), so we leave tabIndex unset.
+        const isFirstEnabled =
+          value === null
+          && !optionDisabled
+          && options.findIndex((o) => !(disabled || !!o.disabled)) === idx;
         return (
           <div key={opt.value} className="flex flex-col gap-1">
             <label
@@ -69,6 +79,7 @@ export function RadioGroup({
                 value={opt.value}
                 checked={checked}
                 disabled={optionDisabled}
+                tabIndex={isFirstEnabled ? 0 : undefined}
                 onChange={() => {
                   if (!optionDisabled) onChange(opt.value);
                 }}
