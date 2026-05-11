@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-05-11T16:12:53.844Z"
+last_updated: "2026-05-11T16:17:33.729Z"
 progress:
   total_phases: 5
   completed_phases: 0
@@ -24,7 +24,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 **Source-of-truth design document:** `DESIGN.md` (repo root) — authoritative for architecture, contracts, error wording, packaging, infrastructure
 
 **Core value:** Public health researchers can calibrate VA outputs on Windows, offline, without writing R.
-**Current focus:** Phase 1 — R Worker CLI on Windows
+**Current focus:** Phase 01 — r-worker-cli-on-windows
 
 ## Active Milestone
 
