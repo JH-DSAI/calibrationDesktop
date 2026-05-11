@@ -23,7 +23,7 @@ Public health researchers can take a CSV of CCVA algorithm output, click through
 **Milestone 1 — Internal pilot (single-algorithm end-to-end):**
 - [ ] R worker CLI runs the vacalibration pipeline on Windows from a job JSON + output directory, producing the deterministic output contract (result.json, calibration_summary.csv, misclass_matrix.csv, calibration_plot.pdf, log.ndjson)
 - [ ] Electron + React UI lets a user upload a CSV, pick algorithm / age group / country / MCMC params, run a job, watch streaming progress, and view CSMF before/after + misclassification matrix
-- [ ] NSIS installer bundles R 4.4+, private R library, precompiled Stan models, sample CSVs, and the Electron app; clean Windows 10 VM can install and run a sample end-to-end fully offline
+- [ ] NSIS installer bundles R 4.4+, private R library, precompiled Stan models, **a Java 17 JRE** (Phase 1 discovery: `vacalibration → openVA → InSilicoVA Depends rJava` — see ROADMAP Phase 3 notes), sample CSVs, and the Electron app; clean Windows 10 VM can install and run a sample end-to-end fully offline **without any pre-installed R, Java, or Rtools**
 
 **Milestone 2 — Internal v1.1 (ensemble + job management):**
 - [ ] Ensemble mode: multi-file upload across 2-3 algorithms, `vacalibration(..., ensemble=TRUE)`, overall + per-algorithm result view
@@ -73,6 +73,7 @@ Public health researchers can take a CSV of CCVA algorithm output, click through
 - **Privacy**: Do not log complete input rows. Logs contain only phases, dimensions, parameter selections, warnings, errors. No remote upload.
 - **Language**: English only. No internationalization. No language switcher.
 - **R runtime**: R 4.4+ bundled in installer, independent of any R the user may have installed. Private package library (`vacalibration`, `rstan`, `jsonlite`, `readr`) pinned at release.
+- **Java runtime** (Phase 1 discovery, not in original DESIGN.md): a Java 17 JRE (Microsoft OpenJDK 17 LTS, ~80 MB) bundled in the installer because `vacalibration → openVA → InSilicoVA Depends rJava`. The launcher sets `JAVA_HOME` to the bundled path before spawning `Rscript.exe`; the user's machine-level Java (if any) is NEVER consulted. License: GPLv2 + Classpath Exception.
 - **Stack pinned by DESIGN.md**: Electron 30+, React 18 + TypeScript, Electron Builder (NSIS), JSON file + ndjson logs as IPC. Tauri considered but deferred.
 - **Process model**: Calibration runs in an `Rscript.exe` child process spawned by the Electron main process — never in the renderer. UI talks to the worker via a job JSON file (in) + ndjson stream (progress) + deterministic output files (results).
 - **No silent fallbacks**: The app MUST NEVER silently substitute a different country / age group / algorithm. If a misclassification matrix is unavailable, the worker stops and reports the parameter combination as an error.

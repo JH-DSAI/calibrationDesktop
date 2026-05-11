@@ -104,10 +104,10 @@ Plans:
 
 ### Phase 3: Windows Installer + Offline Bundle
 
-**Goal:** Produce an NSIS `.exe` from Electron Builder that bundles the Electron app, R 4.4+ runtime, private R library with pinned versions, precompiled Stan `.rds` (built on `calib-win01`), and the three sample CSVs. Validate on a clean Windows 10 VM with no network.
+**Goal:** Produce an NSIS `.exe` from Electron Builder that bundles the Electron app, R 4.4+ runtime, **a Java 17 JRE** (new — see Phase 1 discovery below), private R library with pinned versions, precompiled Stan `.rds` (built on `calib-win01`), and the three sample CSVs. Validate on a clean Windows 10 VM with no network.
 
 **Requirements:**
-- PKG-01: NSIS installer bundles Electron + R + library + Stan + samples
+- PKG-01: NSIS installer bundles Electron + R + Java JRE + library + Stan + samples
 - PKG-02: Stan `.rds` recompiled on Windows build VM
 - PKG-03: First launch verifies Stan models load
 - PKG-04: App runs entirely offline
@@ -116,11 +116,22 @@ Plans:
 
 **Success criteria:**
 1. `electron-builder` on `calib-win01` produces a single `.exe` installer
-2. Clean Windows 10 VM (network disabled) can install, launch, load EAVA sample, run end-to-end, export outputs, uninstall
+2. Clean Windows 10 VM (network disabled) can install, launch, load EAVA sample, run end-to-end, export outputs, uninstall — **without any pre-installed R, Java, or Rtools on the target machine**
 3. App launch verifies the bundled Stan `.rds` files and surfaces a clear error if they fail to load
 4. Total installer size and disk footprint documented in release notes
 
 **Out of scope for this phase:** Code signing, ensemble, job history.
+
+**⚠ Phase 1 discovery — Java JRE bundling (NOT in original DESIGN.md):**
+
+During Phase 1 verification we discovered that `vacalibration → openVA → InSilicoVA Depends rJava`, and rJava fails to load unless `JAVA_HOME` points at a real JDK/JRE. The build VM `calib-win01` has Microsoft OpenJDK 17 LTS installed (see `01-r-worker-cli-on-windows/calib-win01-bootstrap-log.md`). For Phase 3 the installer MUST bundle a Java runtime so the end user does not need to install Java themselves.
+
+- **Runtime:** Microsoft OpenJDK 17 LTS **JRE** (not JDK — JRE is ~50% smaller, ~80 MB unpacked)
+- **License:** GPLv2 + Classpath Exception → redistribution allowed; must include the OpenJDK license notice in the installer's third-party licenses doc
+- **Install path:** `C:\Program Files\VA-Calibration-Desktop\runtime\jdk-17-jre\` (private, isolated from any system Java)
+- **JAVA_HOME handling:** the worker launcher (PowerShell wrapper or Electron main process) MUST set `JAVA_HOME` to the bundled path before spawning `Rscript.exe` — do NOT rely on or override the user's machine-level `JAVA_HOME`
+- **Estimated total installer size:** ~570 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JRE ~80 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets)
+- **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
 ---
 
