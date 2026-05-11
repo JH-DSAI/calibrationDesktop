@@ -159,3 +159,19 @@ export interface JobRecord {
   startedAt: string;
   finishedAt?: string;
 }
+
+/**
+ * File-list entry surfaced to the Results view's Files tab.
+ *
+ * Populated by `readResult` in main (plan 02-03) by stat'ing each artifact
+ * listed in `ResultJson.files` plus `input.csv` + `log.ndjson`. The renderer
+ * stores the array in `useAppStore().currentResultFiles` (plan 02-02).
+ */
+export interface ResultFileMeta {
+  /** Absolute path on disk (jobDir + filename). */
+  path: string;
+  /** File size in bytes from fs.stat. */
+  bytes: number;
+  /** ISO-8601 mtime from fs.stat. */
+  mtime: string;
+}

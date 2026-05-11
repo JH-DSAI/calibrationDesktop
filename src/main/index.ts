@@ -13,7 +13,7 @@
 // catches and surfaces as `{ ok: false, error: "Rscript probe handler not available" }`.
 //
 // JOB-07: no log call below may include CSV row content or the user's
-// chosen `csv_path`. See src/main/logging.ts for the redaction contract.
+// chosen csv_path. // JOB-07 redaction contract — see src/main/logging.ts.
 import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { mainLogger } from "./logging";

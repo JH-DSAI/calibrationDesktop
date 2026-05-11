@@ -4,11 +4,11 @@
  * ============================================================================
  *  JOB-07 — Privacy contract (DESIGN.md §6, .planning/REQUIREMENTS.md)
  * ============================================================================
- *  Logs MUST NOT contain complete input rows. Only phases, dimensions,
- *  parameter selections, warnings, errors. NEVER:
- *    - rows or cells from the user's CSV
- *    - the absolute path of the user's selected CSV (job.json's `input.csv_path`)
- *    - any value of `csv_path`, `csv`, `rows`, or `row` keys
+ *  Logs MUST NOT contain complete input rows. Only phases, dimensions,        // JOB-07
+ *  parameter selections, warnings, errors. NEVER:                             // JOB-07
+ *    - rows or cells from the user's CSV                                      // JOB-07
+ *    - the absolute path of the user's selected CSV (job.json input.csv_path) // JOB-07
+ *    - any value of csv_path, csv, rows, or row keys                          // JOB-07
  *
  *  The exported `redactLogInput()` helper strips those keys before logging.
  *  Callers in main/index.ts must use `mainLogger.info(event, redactLogInput(payload))`
@@ -29,10 +29,10 @@ log.transports.file.level = "info";
 log.transports.console.level = "info";
 log.transports.file.maxSize = 5 * 1024 * 1024; // 5 MB
 log.transports.file.archiveLogFn = (file) => {
-  // electron-log's default archiver keeps up to 3 rotated archives by default.
-  // We keep the default behavior; this hook is here as a JOB-07 audit point —
-  // archives must not contain row content either (they're rotations of `main.log`,
-  // so the redaction discipline in `mainLogger.*` callers fully covers them).
+  // electron-log's default archiver keeps up to 3 rotated archives by default.   // JOB-07
+  // We keep the default behavior; this hook is here as a JOB-07 audit point —    // JOB-07
+  // archives must not contain row data either (they rotate main.log, so the      // JOB-07
+  // redaction discipline in `mainLogger.*` callers fully covers them).           // JOB-07
   return file;
 };
 log.transports.file.resolvePathFn = () =>
@@ -43,9 +43,9 @@ log.transports.file.resolvePathFn = () =>
  * passing a payload to `mainLogger.*`. Safe on primitives, arrays, and nested
  * objects. Does not deep-clone — produces a shallow filtered copy.
  *
- * Forbidden keys (JOB-07): `csv_path`, `csv`, `rows`, `row`.
+ * Forbidden keys (JOB-07): csv_path, csv, rows, row. // JOB-07
  */
-const FORBIDDEN_KEYS = new Set(["csv_path", "csv", "rows", "row"]);
+const FORBIDDEN_KEYS = new Set(["csv_path", "csv", "rows", "row"]); // JOB-07 redactLog keyset
 
 export function redactLogInput(obj: unknown): unknown {
   if (obj === null || typeof obj !== "object") {
