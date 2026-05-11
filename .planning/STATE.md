@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-stopped_at: Completed 02-06-PLAN.md
-last_updated: "2026-05-11T21:31:00.000Z"
+status: phase-gate-open
+stopped_at: Completed 02-07-PLAN.md (smoke checklist authored; human Sign-off pending)
+last_updated: "2026-05-11T21:35:50.712Z"
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 14
   completed_plans: 14
   percent: 100
@@ -34,7 +34,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 | # | Phase | Status | Plans | Progress |
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
-| 2 | Electron Shell + Job Manager | ◐ In Progress | 6/7 | 86% |
+| 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
 | 3 | Windows Installer + Offline Bundle | ○ Pending | 0/0 | 0% |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
@@ -55,10 +55,12 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 ## Next Action
 
 ```
-/gsd-plan-phase 1
+# Human-verify gate: run scripts/smoke/phase-02-e2e.md on the macOS dev box.
+# After Sign-off lands (Status: PASS), the verifier closes Phase 2 and queues:
+/gsd-plan-phase 3
 ```
 
-Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a standalone CLI, recompile Stan on `calib-win01`, smoke-test against all three sample CSVs.
+Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 tests pass and the Sign-off block is filled in, mark JOB-01..05 / JOB-07 / UI-01..05 / UI-07 / UI-09 / UI-10 complete and queue Phase 3 (Windows installer) planning.
 
 ## Completed Plans
 
@@ -70,6 +72,7 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 | 02 | 02-04 | New-job form view (Mode + 8 controls + drop-zone + banner) | 576b271, 04fbb70 | 2026-05-11 |
 | 02 | 02-05 | Progress view (phase strip + MCMC bar + log + cancel + banners) | 90683ff, b68cfa9 | 2026-05-11 |
 | 02 | 02-06 | Results view (Compare/Matrix/Files tabs + Recharts + ExportMenu) | 0caa753, 2b1bc80 | 2026-05-11 |
+| 02 | 02-07 | End-to-end smoke checklist (8 tests; human-verify gate OPEN) | 7497e58 | 2026-05-11 |
 
 ## Performance Metrics
 
@@ -78,6 +81,7 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 | 02 | 02-04 | 6m 18s | 2 | 15 |
 | 02 | 02-05 | 9m 00s | 2 | 14 |
 | 02 | 02-06 | 6m 20s | 2 | 11 |
+| 02 | 02-07 | 1m 49s | 1 | 1 |
 
 ## Decisions
 
@@ -92,12 +96,14 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 - 02-06: Local TabsBar uses Framer Motion layoutId='results-tab-underline' — explicitly different from top-bar 'tab-underline' so the two motion contexts don't fight
 - 02-06: FilesTab cross-references currentResultFiles by basename suffix (`path.endsWith('/' + name)`) so the canonical six-file order stays UI-driven, not data-driven
 - 02-06: ExportMenu silently swallows IPC rejections in Phase 2 — main's mainLogger.error is the single source of truth; user-visible error toasts deferred to Phase 5
+- 02-07: Plan re-scoped from autonomous run to checklist authorship — the macOS Electron UI smoke requires a human at the desktop (no display in this environment)
+- 02-07: 8-test layout (not PLAN.md's 7) — split form-validation and drag-drop into distinct tests; ROADMAP success criterion mapping preserved 1:1
 
 ## Last Session
 
-- **Timestamp:** 2026-05-11T21:31:00Z
-- **Stopped at:** Completed 02-06-PLAN.md
-- **Resume file:** None
+- **Timestamp:** 2026-05-11T21:35:30Z
+- **Stopped at:** Completed 02-07-PLAN.md (smoke checklist authored; human Sign-off pending)
+- **Resume file:** scripts/smoke/phase-02-e2e.md (the human-verify gate)
 
 ---
-*Last updated: 2026-05-11 after 02-06 completion*
+*Last updated: 2026-05-11 after 02-07 completion (Phase 2 gate OPEN, awaiting macOS smoke Sign-off)*

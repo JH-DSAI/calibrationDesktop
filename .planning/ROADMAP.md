@@ -14,7 +14,7 @@
 | # | Phase | Goal | Requirements | Success criteria |
 |---|-------|------|--------------|------------------|
 | 1 | R Worker CLI on Windows | Standalone `Rscript run_job.R` runs single-algorithm calibration end-to-end on the Azure Windows VM, producing the deterministic output contract from sample CSVs. | WORK-01..04, WORK-06..12 (11) | 5 |
-| 2 | Electron Shell + Job Manager | Electron app on macOS dev can launch the worker, stream progress, and display single-algorithm results from the contract files. | JOB-01..05, JOB-07, UI-01..05, UI-07, UI-09, UI-10 (15) | 5 |
+| 2 | Electron Shell + Job Manager | 7/7 | Complete   | 2026-05-11 |
 | 3 | Windows Installer + Offline Bundle | NSIS `.exe` bundles R + private library + Stan `.rds` + samples; clean Windows 10 VM can install and run a sample end-to-end fully offline. | PKG-01..05, UI-08 (6) | 4 |
 | 4 | Ensemble Mode | Multi-file upload runs `vacalibration(..., ensemble=TRUE)` and shows overall + per-algorithm CSMF. | WORK-05, UI-06 (2) | 3 |
 | 5 | Job History | Local runs are listed with reopen / delete / open-folder actions. | JOB-06 (1) | 3 |
@@ -98,7 +98,7 @@ Plans:
 4. Invalid inputs (e.g., `nBurn ≥ nMCMC`) are blocked by the form before submission
 5. Results view shows correct CSMF chart, table with CIs, and misclassification matrix
 
-**Plans:** 7 plans
+**Plans:** 7/7 plans complete
 
 Plans:
 **Wave 1**
@@ -114,7 +114,7 @@ Plans:
 - [x] 02-06-PLAN.md — Results view: Compare/Matrix/Files tabs, Recharts chart, ExportMenu (UI-04, UI-05, UI-07, UI-09, UI-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-07-PLAN.md — End-to-end smoke test on macOS dev (EAVA sample, cancel, invalid inputs, export, JOB-07 audit) — validates all five ROADMAP success criteria
+- [x] 02-07-PLAN.md — End-to-end smoke test on macOS dev (EAVA sample, cancel, invalid inputs, export, JOB-07 audit) — validates all five ROADMAP success criteria
 
 **Out of scope for this phase:** Windows packaging, ensemble multi-file UI, job history.
 
