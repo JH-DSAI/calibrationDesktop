@@ -17,10 +17,21 @@
 
 const MAX_PREFLIGHT_BYTES = 50 * 1024 * 1024;
 
+/** WR-12: case-preserved header names extracted by the preflight. */
+export interface PreflightHeaders {
+  /** Original-case ID column name as it appears in the CSV header. */
+  idColumn: string;
+  /**
+   * Original-case cause column name ("cause" or "cause1") as it appears
+   * in the CSV header. Prefers "cause" over "cause1" when both exist.
+   */
+  causeColumn: string;
+}
+
 export type PreflightResult =
-  | { ok: true }
+  | { ok: true; headers: PreflightHeaders }
   | { headerError: string }
-  | { rowErrors: string[] };
+  | { rowErrors: string[]; headers: PreflightHeaders };
 
 /**
  * Minimal CSV field splitter — handles simple quoted fields with embedded
@@ -95,14 +106,23 @@ export async function preflightCsv(file: File): Promise<PreflightResult> {
   }
 
   // Header check 2: cause OR cause1 column required.
-  const hasCause = headerLower.includes("cause");
-  const hasCause1 = headerLower.includes("cause1");
-  if (!hasCause && !hasCause1) {
+  const causeIdx = headerLower.indexOf("cause");
+  const cause1Idx = headerLower.indexOf("cause1");
+  if (causeIdx === -1 && cause1Idx === -1) {
     return {
       headerError:
         "Calibration input must contain a cause or cause1 column.",
     };
   }
+
+  // WR-12 — preserve the original header case (the renderer matches
+  // case-insensitively but the R worker's column selection is case-sensitive,
+  // so we must pass the user's actual header back through to JobJson).
+  const idColumn = headerCells[idIdx] ?? "ID";
+  // Prefer "cause" over "cause1" when both exist (matches existing precedence).
+  const causeColumnIdx = causeIdx !== -1 ? causeIdx : cause1Idx;
+  const causeColumn = headerCells[causeColumnIdx] ?? "cause";
+  const headers: PreflightHeaders = { idColumn, causeColumn };
 
   // Body check: scan each non-empty row, record empty-ID rows. Aggregate
   // every offender (DESIGN.md §3.3.2 + Phase 1 D-06 contract — no fail-fast).
@@ -119,8 +139,8 @@ export async function preflightCsv(file: File): Promise<PreflightResult> {
   }
 
   if (rowErrors.length > 0) {
-    return { rowErrors };
+    return { rowErrors, headers };
   }
 
-  return { ok: true };
+  return { ok: true, headers };
 }

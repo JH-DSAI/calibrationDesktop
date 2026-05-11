@@ -81,11 +81,15 @@ export default function NewJobView(): JSX.Element {
 
   // -- File selection from FileDropZone.
   async function onFileSelected(sel: SelectedFile): Promise<void> {
-    // Optimistically reflect the chosen file.
+    // Optimistically reflect the chosen file. Clear any stale header names
+    // from a previous CSV (WR-12) — they'll be re-populated by preflight on
+    // the drag-drop path, or left null on the Browse path.
     update({
       csvFilename: sel.name,
       csvFilePath: sel.path,
       csvRowErrors: [],
+      csvIdColumn: null,
+      csvCauseColumn: null,
     });
     setSubmitError(null);
 
@@ -104,9 +108,20 @@ export default function NewJobView(): JSX.Element {
             csvRowErrors: [res.headerError],
           });
         } else if ("rowErrors" in res) {
-          update({ csvRowErrors: res.rowErrors });
+          // WR-12: preserve the headers even when row errors are present —
+          // the user may fix them and rerun without re-uploading.
+          update({
+            csvRowErrors: res.rowErrors,
+            csvIdColumn: res.headers.idColumn,
+            csvCauseColumn: res.headers.causeColumn,
+          });
+        } else {
+          // res.ok === true → leave csvRowErrors as []; capture headers (WR-12).
+          update({
+            csvIdColumn: res.headers.idColumn,
+            csvCauseColumn: res.headers.causeColumn,
+          });
         }
-        // res.ok === true → leave csvRowErrors as []
       } catch {
         // Preflight threw — surface as a single banner line; keep file
         // metadata so the user sees what was rejected.

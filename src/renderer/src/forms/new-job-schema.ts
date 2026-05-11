@@ -84,6 +84,14 @@ export interface FormState {
   csvFilename: string | null;
   csvFilePath: string | null;
   csvRowErrors: string[];
+  /**
+   * WR-12: case-preserved CSV column names. Populated by preflightCsv when
+   * the user drag-drops a File. Null when only Browse was used (the worker
+   * preflights the CSV itself; the JobJson default ID/cause keys still
+   * flow as a best-effort).
+   */
+  csvIdColumn: string | null;
+  csvCauseColumn: string | null;
 }
 
 /**
@@ -104,6 +112,8 @@ export const DEFAULT_FORM_STATE: FormState = {
   csvFilename: null,
   csvFilePath: null,
   csvRowErrors: [],
+  csvIdColumn: null,
+  csvCauseColumn: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -196,12 +206,18 @@ export function validateForm(state: FormState): ValidationResult {
   const missmat_type = state.missmat_type as MissmatType;
   const csvFilePath = state.csvFilePath as string;
 
+  // WR-12 — pass the user's actual case-preserved header names when the
+  // preflight extracted them; otherwise fall back to the conventional
+  // "ID" / "cause" defaults (Browse path: no preflight).
+  const id_column = state.csvIdColumn ?? "ID";
+  const cause_column = state.csvCauseColumn ?? "cause";
+
   // Phase 1 D-03 shape EXACTLY — no `mode` field (Phase 1 contract).
   const jobJson: JobJson = {
     input: {
       csv_path: csvFilePath,
-      id_column: "ID",
-      cause_column: "cause",
+      id_column,
+      cause_column,
     },
     params: {
       algorithm,
