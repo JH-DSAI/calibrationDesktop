@@ -44,6 +44,14 @@ import { readResult } from "./result-reader";
 // caller-supplied jobId validation guard.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// WR-13 — hard size cap enforced in main, matching the renderer's
+// MAX_PREFLIGHT_BYTES (csv-preflight.ts). The renderer cap only applies to
+// drag-drop (File API); Browse-selected paths bypass the renderer-side
+// check entirely and would otherwise let a 10 GB file be fs.copyFile'd into
+// the job dir, blocking the IPC roundtrip for tens of seconds with no UX
+// feedback. Kept in sync with the renderer constant by convention.
+const MAX_CSV_BYTES = 50 * 1024 * 1024;
+
 interface JobEntry {
   status: JobStatus;
   child: WorkerChild | null;
@@ -77,10 +85,16 @@ async function createJob(
   ensureJobDir(jobId);
 
   // T-03-04 — verify the source CSV is a real, readable file before copy.
+  // WR-13: also enforce the 50 MB size cap. The renderer-side preflight only
+  // covers drag-drop; Browse-selected files would otherwise bypass the limit.
   try {
     const st = await fs.stat(csvSourcePath);
     if (!st.isFile()) {
       throw new Error("CSV path is not a file");
+    }
+    if (st.size > MAX_CSV_BYTES) {
+      // Frozen English message — matches the renderer preflight wording style.
+      throw new Error("File exceeds the 50 MB preflight limit.");
     }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
