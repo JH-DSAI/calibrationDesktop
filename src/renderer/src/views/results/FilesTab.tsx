@@ -68,7 +68,8 @@ function formatBytes(bytes: number): string {
 function formatMtime(mtime: string): string {
   if (!mtime) return "";
   const d = new Date(mtime);
-  if (isNaN(d.getTime())) return "";
+  // IN-05 — Number.isNaN (no coercion); matches LogContainer.tsx convention.
+  if (Number.isNaN(d.getTime())) return "";
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");

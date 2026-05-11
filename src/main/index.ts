@@ -63,6 +63,11 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // IN-01 — explicit defense-in-depth defaults. `sandbox: true` already
+      // implies these in Electron 30+, but stating them keeps the threat
+      // model auditable without consulting the Electron docs.
+      webSecurity: true,
+      allowRunningInsecureContent: false,
       preload: path.join(__dirname, "../preload/index.js"),
     },
   });
@@ -235,6 +240,12 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+}).catch((e: unknown) => {
+  // IN-02 — defense in depth. If anything in the whenReady callback throws
+  // (e.g., registerJobIpc duplicates a handler on hot-reload), the rejected
+  // promise would otherwise be unhandled and not caught by uncaughtException.
+  const err = e instanceof Error ? e : new Error(String(e));
+  mainLogger.error("startup-failed", { message: err.message, stack: err.stack });
 });
 
 app.on("window-all-closed", () => {
