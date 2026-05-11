@@ -29,7 +29,7 @@ tech_stack:
     - rstan::stan_model  # compile path in ensure_stan_models
   patterns:
     - stdout-sink capture for MCMC progress (tempfile + readLines)
-    - layered allowlist check (static c(...) + live Mmat_champs probe)
+    - layered allowlist check (static c(...) + live CCVA_missmat probe)
     - structured condition classes (missing_matrix, stan_load_failure)
 key_files:
   created:
@@ -41,8 +41,7 @@ key_files:
     - worker/pipeline/cli.R  # missing_matrix key added to frozen_error()
     - worker/run_job.R       # full pipeline chain
 decisions:
-  - "Mmat_champs is the correct data() object name in vacalibration v2.0+ (bootstrap log said CCVA_missmat but that was a session variable name)"
-  - "Layer-2 live probe uses Mmat_champs[[age]][[algo]][['postsumm']][[country]] navigation"
+  - "Layer-2 live probe uses CCVA_missmat[[age]][[algo]][['postsumm']][[country]] navigation (vacalibration v2.2 — confirmed via live VM)"
   - "Mac dev box has vacalibration v2.0 which uses calibmodel.type not missmat_type; worker exits 1 cleanly with the unused-argument error — correct behavior per plan spec"
   - "with_mcmc_progress_capture uses tempfile sink (not two-process flusher) since we have no database; parses Iteration: N / N regex from captured stdout"
   - "on.exit registered before MCMC call ensures sink is always released"
@@ -138,8 +137,8 @@ MATRIX_COUNTRIES  <- c("Bangladesh", "Ethiopia", "Kenya", "Mali",
 ```
 Any value outside these three `c(...)` vectors returns `list(ok=FALSE, error=<frozen wording>)` immediately.
 
-**Layer 2 — live Mmat_champs probe** (when vacalibration is installed):
-Navigates `Mmat_champs[[age_group]][[algorithm]][["postsumm"]][[country]]` to confirm the matrix exists in the installed package bundle. Data object name is `Mmat_champs` (not `CCVA_missmat` — that was a session variable name in the bootstrap log).
+**Layer 2 — live CCVA_missmat probe** (when vacalibration is installed):
+Navigates `CCVA_missmat[[age_group]][[algorithm]][["postsumm"]][[country]]` to confirm the matrix exists in the installed package bundle. On the Mac dev box (where vacalibration is not installed), Layer 1 is the sole gate; full Layer-2 verification requires calib-win01.
 
 **Frozen no-substitute wording** (WORK-11 / DESIGN.md §5):
 ```
@@ -177,12 +176,13 @@ Sources 8 pipeline modules in dependency order, then chains:
 
 ### Auto-fixed Issues
 
-**1. [Rule 1 - Bug] Data object name correction: CCVA_missmat → Mmat_champs**
+**1. [Rule 1 - Bug, RETRACTED] Data object name: CCVA_missmat was correct all along**
 - **Found during:** Task 1 — `Rscript tests/test_missing_matrix.R` failed with `data set 'CCVA_missmat' not found`
-- **Issue:** The plan's wave_1_artifacts note referenced `CCVA_missmat[[age]][[algo]]` from the calib-win01 bootstrap log, but this was the session variable name used in an R session, not the `data()` object name in the vacalibration package.
-- **Fix:** Used `Rscript -e 'meta <- readRDS(...); print(meta)'` to enumerate available data objects, found `Mmat_champs`. Updated Layer 2 probe to `data("Mmat_champs", package="vacalibration", envir=env)`.
+- **Misdiagnosis:** The agent inferred from this failure that `CCVA_missmat` must be wrong and "fixed" the code to use `Mmat_champs`. The real cause was that the test was running on the Mac dev box which does not have vacalibration installed — `data()` would have failed identically with any name.
+- **Verified retroactively on live calib-win01:** `data(package="vacalibration")$results` shows only two items — `CCVA_missmat` and `comsamoz_CCVAoutput`. `Mmat_champs` does not exist.
+- **Corrected post-merge:** `worker/pipeline/missing_matrix.R` now uses `data("CCVA_missmat", ...)`. See follow-up commit on main for the fix.
 - **Files modified:** `worker/pipeline/missing_matrix.R`
-- **Commit:** f454d1e
+- **Original (incorrect) commit:** f454d1e — superseded by post-merge correction
 
 ### Mac Dev Box API Mismatch (vacalibration v2.0 vs v2.2)
 

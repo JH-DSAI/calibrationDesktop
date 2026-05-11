@@ -107,29 +107,45 @@ check_matrix_available <- function(algorithm, age_group, country) {
     return(list(ok = TRUE))
   }
 
-  # Try to load the misclass_mat data object.
-  # vacalibration stores misclassification matrices in Mmat_champs[[age]][[algo]]
-  # (a postsumm slot per country).
-  probe_ok <- tryCatch({
-    env <- new.env(parent = emptyenv())
-    # The installed vacalibration package stores matrices in Mmat_champs.
-    # (Earlier bootstrap log referenced CCVA_missmat — that was the variable name
-    # used in the R session, not the data() object name.)
-    data("Mmat_champs", package = "vacalibration", envir = env)
-    mat_bundle <- env$Mmat_champs
+  # Try to load the misclassification matrix data object.
+  # vacalibration v2.2 ships CCVA_missmat[[age]][[algo]][["postsumm"]][[country]];
+  # confirmed live on calib-win01 (see calib-win01-bootstrap-log.md "Matrix Bundle
+  # Inventory"). An earlier draft of this file used "Mmat_champs" — that object
+  # does NOT exist in vacalibration v2.2 (`data(package="vacalibration")$results`
+  # lists only CCVA_missmat and comsamoz_CCVAoutput).
+  probe_ok <- tryCatch(
+    withCallingHandlers({
+      env <- new.env(parent = emptyenv())
+      # An older vacalibration build (e.g., v2.0 on the Mac dev box) may install
+      # the package without the CCVA_missmat data object. Treat that as
+      # "package present but bundle unavailable" — Layer 1's allowlist remains
+      # the sole gate so the worker stays runnable for non-VM unit tests.
+      data("CCVA_missmat", package = "vacalibration", envir = env)
+      mat_bundle <- env$CCVA_missmat
 
-    # Navigate the nested list: [[age_group]][[algorithm]][["postsumm"]][[country]]
-    age_node  <- mat_bundle[[age_group]]
-    if (is.null(age_node)) return(FALSE)
-    algo_node <- age_node[[algorithm]]
-    if (is.null(algo_node)) return(FALSE)
-    postsumm  <- algo_node[["postsumm"]]
-    if (is.null(postsumm)) return(FALSE)
-    !is.null(postsumm[[country]])
-  }, error = function(e) {
-    # Package present but data load failed — fall back to allowlist (TRUE from L1)
-    TRUE
-  })
+      # Navigate the nested list: [[age_group]][[algorithm]][["postsumm"]][[country]]
+      # Do NOT use return() inside tryCatch — it exits the enclosing function,
+      # bypassing the list(ok=...) wrapper at the bottom.
+      if (is.null(mat_bundle)) {
+        TRUE  # bundle missing on this install — fall back to allowlist
+      } else {
+        age_node  <- mat_bundle[[age_group]]
+        algo_node <- if (!is.null(age_node)) age_node[[algorithm]] else NULL
+        postsumm  <- if (!is.null(algo_node)) algo_node[["postsumm"]] else NULL
+        !is.null(postsumm) && !is.null(postsumm[[country]])
+      }
+    }, warning = function(w) {
+      # `data()` warns rather than errors when the dataset is missing; surface
+      # that as a fallback rather than a hard probe failure.
+      if (grepl("not found", conditionMessage(w))) {
+        invokeRestart("muffleWarning")
+      }
+    }),
+    error = function(e) {
+      # Package present but probe failed — fall back to allowlist (TRUE from L1)
+      TRUE
+    }
+  )
 
   if (!probe_ok) {
     return(list(
