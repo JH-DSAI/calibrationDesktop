@@ -25,15 +25,15 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 
 ### Desktop shell + renderer UI
 
-- [ ] **UI-01**: New-job view lets the user select mode (Single algorithm / Ensemble), one or more algorithms, age group, country, missmat type, and MCMC parameters, then upload one CSV per selected algorithm
-- [ ] **UI-02**: UI prevents invalid states unreachable per DESIGN.md §8.2 (ensemble needs ≥2 algorithms; one file per algorithm; `nBurn < nMCMC`; age group required; "other countries" selector)
+- [x] **UI-01**: New-job view lets the user select mode (Single algorithm / Ensemble), one or more algorithms, age group, country, missmat type, and MCMC parameters, then upload one CSV per selected algorithm
+- [x] **UI-02**: UI prevents invalid states unreachable per DESIGN.md §8.2 (ensemble needs ≥2 algorithms; one file per algorithm; `nBurn < nMCMC`; age group required; "other countries" selector)
 - [ ] **UI-03**: Job progress view shows current phase, streaming progress log, elapsed time, and a Cancel button that terminates the R child process
 - [ ] **UI-04**: Results view shows uncalibrated vs calibrated CSMF (bar chart + table) with 95% credible intervals
 - [ ] **UI-05**: Results view shows the misclassification matrix (table + access to the PDF chart)
 - [ ] **UI-06**: Ensemble results view shows overall ensemble CSMF as the primary panel and a per-algorithm breakdown
 - [ ] **UI-07**: User can export results as CSV, PDF, or full job directory zip
 - [ ] **UI-08**: First-launch flow lets the user load one of the bundled sample CSVs ("Load EAVA sample" / "Load InSilicoVA sample" / "Load InterVA sample") to run an end-to-end demo
-- [ ] **UI-09**: User-facing error messages are presented verbatim from the contract in DESIGN.md §5 (English only)
+- [x] **UI-09**: User-facing error messages are presented verbatim from the contract in DESIGN.md §5 (English only)
 - [x] **UI-10**: All UI text is English; no internationalization, no language switcher
 
 ### Job manager + IPC
@@ -109,13 +109,13 @@ Phase mapping populated during roadmap creation.
 | JOB-04 | Phase 2 (02-03) | Complete |
 | JOB-05 | Phase 2 (02-03) | Complete |
 | JOB-07 | Phase 2 (02-03) | Complete |
-| UI-01 | Phase 2 | Pending |
-| UI-02 | Phase 2 | Pending |
+| UI-01 | Phase 2 | Complete |
+| UI-02 | Phase 2 | Complete |
 | UI-03 | Phase 2 | Pending |
 | UI-04 | Phase 2 | Pending |
 | UI-05 | Phase 2 | Pending |
 | UI-07 | Phase 2 | Pending |
-| UI-09 | Phase 2 | Pending |
+| UI-09 | Phase 2 | Complete |
 | UI-10 | Phase 2 | Complete |
 | PKG-01 | Phase 3 | Pending |
 | PKG-02 | Phase 3 | Pending |
