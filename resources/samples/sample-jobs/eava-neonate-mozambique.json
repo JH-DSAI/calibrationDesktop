@@ -1,0 +1,17 @@
+{
+  "input": {
+    "csv_path":    "C:/Users/azureuser/calibrationDesktop/resources/samples/sample_eava_neonate.csv",
+    "id_column":   "ID",
+    "cause_column": "cause"
+  },
+  "params": {
+    "algorithm":   "eava",
+    "age_group":   "neonate",
+    "country":     "Mozambique",
+    "missmat_type": "prior",
+    "nMCMC":       2000,
+    "nBurn":       1000,
+    "nThin":       1
+  },
+  "output_dir": "C:/Users/azureuser/calibrationDesktop/tmp/eava-out"
+}

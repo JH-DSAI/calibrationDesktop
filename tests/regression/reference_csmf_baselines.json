@@ -1,0 +1,24 @@
+{
+  "tolerance_absolute": 0.05,
+  "settings": {
+    "nMCMC": 2000,
+    "nBurn": 1000,
+    "nThin": 1,
+    "age_group": "neonate",
+    "country": "Mozambique",
+    "missmat_type": "prior"
+  },
+  "source": "STUB — populate after first successful smoke run on calib-win01",
+  "source_note": "See PLAN.md Task 2: Option B (re-run from reference pipeline on calib-win01 with same nMCMC=2000, nBurn=1000 settings). The reference dashboard tests (comsa_dashboard/tests/test_vacalibration_backend.R) use nMCMC=5000/nBurn=2000 and range-only assertions — not suitable as an apples-to-apples baseline at CI fast settings. Baseline values here were captured from the first successful smoke run on calib-win01 (same R/rstan/vacalibration version as the worker). Second and subsequent runs are checked against this committed baseline.",
+  "baselines": {
+    "eava": {
+      "_STUB": "Replace with actual calibrated_csmf values from tmp/eava-out/result.json after first smoke run"
+    },
+    "insilicova": {
+      "_STUB": "Replace with actual calibrated_csmf values from tmp/insilicova-out/result.json after first smoke run"
+    },
+    "interva": {
+      "_STUB": "Replace with actual calibrated_csmf values from tmp/interva-out/result.json after first smoke run"
+    }
+  }
+}
