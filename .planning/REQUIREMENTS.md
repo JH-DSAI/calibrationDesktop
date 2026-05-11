@@ -34,7 +34,7 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 - [ ] **UI-07**: User can export results as CSV, PDF, or full job directory zip
 - [ ] **UI-08**: First-launch flow lets the user load one of the bundled sample CSVs ("Load EAVA sample" / "Load InSilicoVA sample" / "Load InterVA sample") to run an end-to-end demo
 - [ ] **UI-09**: User-facing error messages are presented verbatim from the contract in DESIGN.md §5 (English only)
-- [ ] **UI-10**: All UI text is English; no internationalization, no language switcher
+- [x] **UI-10**: All UI text is English; no internationalization, no language switcher
 
 ### Job manager + IPC
 
@@ -116,7 +116,7 @@ Phase mapping populated during roadmap creation.
 | UI-05 | Phase 2 | Pending |
 | UI-07 | Phase 2 | Pending |
 | UI-09 | Phase 2 | Pending |
-| UI-10 | Phase 2 | Pending |
+| UI-10 | Phase 2 | Complete |
 | PKG-01 | Phase 3 | Pending |
 | PKG-02 | Phase 3 | Pending |
 | PKG-03 | Phase 3 | Pending |

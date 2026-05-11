@@ -102,7 +102,7 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — electron-vite scaffold + shared TS contracts + Tailwind v4 @theme tokens (UI-10)
+- [x] 02-01-PLAN.md — electron-vite scaffold + shared TS contracts + Tailwind v4 @theme tokens (UI-10)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — App shell: top-bar nav, Zustand store, electron-log, ErrorBoundary, window-title IPC (UI-10, JOB-07)
