@@ -27,7 +27,7 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 
 - [x] **UI-01**: New-job view lets the user select mode (Single algorithm / Ensemble), one or more algorithms, age group, country, missmat type, and MCMC parameters, then upload one CSV per selected algorithm
 - [x] **UI-02**: UI prevents invalid states unreachable per DESIGN.md §8.2 (ensemble needs ≥2 algorithms; one file per algorithm; `nBurn < nMCMC`; age group required; "other countries" selector)
-- [ ] **UI-03**: Job progress view shows current phase, streaming progress log, elapsed time, and a Cancel button that terminates the R child process
+- [x] **UI-03**: Job progress view shows current phase, streaming progress log, elapsed time, and a Cancel button that terminates the R child process
 - [ ] **UI-04**: Results view shows uncalibrated vs calibrated CSMF (bar chart + table) with 95% credible intervals
 - [ ] **UI-05**: Results view shows the misclassification matrix (table + access to the PDF chart)
 - [ ] **UI-06**: Ensemble results view shows overall ensemble CSMF as the primary panel and a per-algorithm breakdown
@@ -111,7 +111,7 @@ Phase mapping populated during roadmap creation.
 | JOB-07 | Phase 2 (02-03) | Complete |
 | UI-01 | Phase 2 | Complete |
 | UI-02 | Phase 2 | Complete |
-| UI-03 | Phase 2 | Pending |
+| UI-03 | Phase 2 (02-05) | Complete |
 | UI-04 | Phase 2 | Pending |
 | UI-05 | Phase 2 | Pending |
 | UI-07 | Phase 2 | Pending |

@@ -3,13 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-05-11T21:04:59.534Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-05-11T21:30:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 14
-  completed_plans: 11
-  percent: 79
+  completed_plans: 13
+  percent: 93
 ---
 
 # Project State
@@ -33,7 +34,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 | # | Phase | Status | Plans | Progress |
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
-| 2 | Electron Shell + Job Manager | ◐ In Progress | 4/7 | 57% |
+| 2 | Electron Shell + Job Manager | ◐ In Progress | 5/7 | 71% |
 | 3 | Windows Installer + Offline Bundle | ○ Pending | 0/0 | 0% |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
@@ -67,12 +68,14 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 | 02 | 02-02 | App shell (store + topbar + viewswitcher + stubs) | e844dbc, b2e0164 | 2026-05-11 |
 | 02 | 02-03 | Main-process Job Manager | 3003392, 70f25c0 | 2026-05-11 |
 | 02 | 02-04 | New-job form view (Mode + 8 controls + drop-zone + banner) | 576b271, 04fbb70 | 2026-05-11 |
+| 02 | 02-05 | Progress view (phase strip + MCMC bar + log + cancel + banners) | 90683ff, b68cfa9 | 2026-05-11 |
 
 ## Performance Metrics
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|---------:|------:|------:|
 | 02 | 02-04 | 6m 18s | 2 | 15 |
+| 02 | 02-05 | 9m 00s | 2 | 14 |
 
 ## Decisions
 
@@ -80,12 +83,15 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 - 02-04: Browse-vs-drag preflight asymmetry — drag-drop preflights in renderer, Browse defers to worker validation
 - 02-04: FormState.mode is renderer-side only; never serialized into JobJson (Phase 1 D-03 contract preserved)
 - 02-04: `"File exceeds the 50 MB preflight limit."` is UI authorship — queued for DESIGN.md §5 amendment in v2
+- 02-05: W-7 dynamic STAN COMPILE / STAN LOAD label tracks the most-recent stan-* phase separately from active-step index — flips label as soon as worker emits stan-load, even before MCMC starts
+- 02-05: ProgressView holds component-local `ViewStatus` (running/done/cancelled/failed) — does NOT mutate the store's JobRecord.status (B-3 / store append-only)
+- 02-05: parseMcmcProgress prefers structured `iter`/`total_iter` fields over message regex — forward-compat with worker upgrades
 
 ## Last Session
 
-- **Timestamp:** 2026-05-11T21:02:44Z
-- **Stopped at:** Completed 02-04-PLAN.md
+- **Timestamp:** 2026-05-11T21:30:00Z
+- **Stopped at:** Completed 02-05-PLAN.md
 - **Resume file:** None
 
 ---
-*Last updated: 2026-05-11 after 02-04 completion*
+*Last updated: 2026-05-11 after 02-05 completion*
