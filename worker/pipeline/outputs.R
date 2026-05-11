@@ -112,11 +112,17 @@ build_result_object <- function(pipeline_result) {
 
   # ------------------------------------------------------------------
   # Misclassification matrix (DESIGN.md §9: MUST be row-normalised)
+  # vacalibration v2.2 returns the matrix as Dirichlet alphas in
+  # result$Mmat_input (the package's bundled estimate for the requested
+  # (algorithm, age_group, country) triple). Earlier drafts of this file
+  # looked for Mmat.asDirich / Mmat.fixed — those fields do NOT exist in
+  # the actual vacalibration result; the real fields are Mmat_input,
+  # Mmat_study, Mmat_tomodel. We use Mmat_input as the canonical export.
   # ------------------------------------------------------------------
-  mmat_raw <- if (!is.null(result$Mmat.asDirich)) {
-    normalize_mmat(result$Mmat.asDirich)
-  } else if (!is.null(result$Mmat.fixed)) {
-    result$Mmat.fixed  # already normalised
+  mmat_raw <- if (!is.null(result$Mmat_input)) {
+    normalize_mmat(result$Mmat_input)
+  } else if (!is.null(result$Mmat_study)) {
+    normalize_mmat(result$Mmat_study)
   } else {
     NULL
   }

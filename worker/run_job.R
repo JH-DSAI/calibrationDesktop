@@ -90,6 +90,15 @@ if (!isTRUE(job_result$ok)) {
 }
 job <- job_result$normalized
 
+# CLI's --out flag is authoritative for the output directory (D-09). If the
+# job.json embeds an output_dir, override it here so that every downstream
+# consumer (run_job.R contract guard + calibration.R PDF writer + the output
+# writers in outputs.R) reads from the same source of truth. Without this,
+# invoking the same job.json against different --out paths writes the PDF to
+# the JSON's path and the other files to the CLI's path, splitting the
+# six-file contract across two directories.
+job$output_dir <- args$out_dir
+
 # Create output directory if needed, then open the ndjson emitter
 if (!dir.exists(args$out_dir)) {
   dir.create(args$out_dir, recursive = TRUE, showWarnings = FALSE)

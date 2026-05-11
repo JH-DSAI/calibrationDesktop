@@ -127,6 +127,23 @@ run_single_algorithm_calibration <- function(job, csv_df, emitter) {
     nMCMC   = job$params$nMCMC
   )
 
+  # Step 5b: draw the calibration plot into the PDF device opened above.
+  # vacalibration::plot_vacalib internally calls print() on its ggplots
+  # (see plot_vacalib_prior implementation), so calling it once is enough —
+  # do NOT wrap in print() or the plot would be rendered twice.
+  tryCatch(
+    vacalibration::plot_vacalib(result, toplot = "both"),
+    error = function(e) {
+      # Fallback placeholder so the contract guard sees a real PDF.
+      plot.new()
+      title(main = "calibration_plot.pdf",
+            sub  = paste("plot_vacalib failed:", conditionMessage(e)))
+      ndjson_emit(emitter, "warn", "post-processing",
+                  paste0("plot_vacalib failed, placeholder drawn: ",
+                         conditionMessage(e)))
+    }
+  )
+
   # Steps 6 (dev.off) and 7 (post-processing event) are handled:
   #   - dev.off via on.exit (Step 4)
   #   - "Calibration complete" event is emitted inside with_mcmc_progress_capture
