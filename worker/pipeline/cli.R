@@ -34,7 +34,7 @@ frozen_error <- function(key, ...) {
   # Substitute {n} placeholder for empty_id_row
   if (key == "empty_id_row") {
     n <- if (!is.null(args[["n"]])) args[["n"]] else "{n}"
-    msg <- gsub("\\{n\\}", as.character(n), msg, fixed = TRUE)
+    msg <- gsub("{n}", as.character(n), msg, fixed = TRUE)
   }
 
   msg
