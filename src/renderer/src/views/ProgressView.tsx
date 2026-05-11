@@ -106,8 +106,17 @@ export default function ProgressView(): JSX.Element {
   // Subscribe to the IPC stream on mount. Two subscribers:
   //   1. driveStoreFromProgress — keeps progressEvents + mcmcProgress in sync.
   //   2. local handler — window title, status transitions, fetchResult, error msg.
+  // BL-01 — Reset view-local state when currentJob changes (consecutive runs).
+  // `status`, `lastErrorMessage`, and `fetchingResult` are component-local; if
+  // the view stays mounted across a Run→Progress→Done→New-job→Run loop, stale
+  // values from the previous run would leak into the new one (banner shown
+  // until first event; fetchResult silently blocked because `fetchingResult`
+  // is still true).
   useEffect(() => {
     if (!currentJob) return;
+    setStatus("running");
+    setLastErrorMessage("");
+    fetchingResult.current = false;
     const unsubscribeStore = driveStoreFromProgress(currentJob.id);
 
     const unsubscribeLocal = subscribeProgress(currentJob.id, (event) => {
