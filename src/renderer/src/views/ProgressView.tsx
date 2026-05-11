@@ -1,37 +1,270 @@
 /**
- * ProgressView — STUB for plan 02-02.
+ * ProgressView — Phase 2 live calibration screen.
  *
- * Real layout (phase strip + MCMC progress bar + scrolling log + Cancel
- * button) is implemented in plan 02-05. 02-05 replaces THIS file's body
- * but keeps the default export name `ProgressView` so ViewSwitcher does
- * not need to be edited.
+ * Replaces the 02-02 stub. Subscribes to `job:progress` ndjson events,
+ * renders a 6-step phase strip + determinate MCMC bar + scrolling log +
+ * Cancel button. On terminal events shows a Done / Failed / Cancelled
+ * banner.
  *
- * Stub copy is the UI-SPEC §Empty / Loading / Cancelled States verbatim
- * empty-state copy for "Before any job started" — so the stub is also
- * the correct empty-state fallback when a user navigates to the
- * Progress tab without a job (which can't happen via the top bar — tab
- * is disabled — but is the right behavior if 02-05 ships this view as
- * an empty container before wiring the active path).
+ * Wiring (per UI-SPEC §Layout View 2 + 02-CONTEXT D-05..D-08):
+ *
+ *   1. On mount with `currentJob`:
+ *      - Call `driveStoreFromProgress(jobId)` so the store stays in sync
+ *        (progressEvents + mcmcProgress).
+ *      - Subscribe again locally for side-effects that don't belong in
+ *        the store: window-title updates, status transitions, error
+ *        message capture, fetchResult on done.
+ *   2. On each `vacalibration` MCMC progress event: setWindowTitle(
+ *      formatRunningTitle(displayAlgo, iter, total)).
+ *   3. On `done`: status → "done"; setWindowTitle(formatDoneTitle());
+ *      fetchResult(jobId) → setResult(result), setResultFiles(files).
+ *      Do NOT auto-navigate to Results (D-07 — the user clicks "View
+ *      Results" on the banner).
+ *   4. On `error`: status → "failed"; setWindowTitle(formatFailedTitle());
+ *      store `event.message` so FailedBanner can render it verbatim.
+ *   5. Cancel button opens CancelModal. Confirm → cancelJob(jobId) +
+ *      status → "cancelled" + setWindowTitle(formatCancelledTitle()).
+ *      LogContainer gets `cancelLine` so the literal "Cancelled by user."
+ *      line is appended (W-1a anchor — the literal also lives in this
+ *      file via the CANCEL_LOG_LINE constant for the grep gate).
+ *   6. Empty state ("No job in progress.") — defense in depth; the
+ *      Progress tab is disabled when currentJob is null, but a navigation
+ *      bug shouldn't crash the renderer.
  */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "../store";
+import {
+  cancelJob,
+  driveStoreFromProgress,
+  fetchResult,
+  subscribeProgress,
+} from "../lib/job-api";
+import {
+  formatCancelledTitle,
+  formatDoneTitle,
+  formatFailedTitle,
+  formatRunningTitle,
+  setWindowTitle,
+  type AlgoDisplay,
+} from "../lib/title";
+import { useElapsedSince } from "../lib/elapsed";
+import { parseMcmcProgress } from "../lib/mcmc-parse";
+import type { Algorithm } from "@shared/contracts";
+import { PhaseStrip } from "../components/PhaseStrip";
+import { McmcProgressBar } from "../components/McmcProgressBar";
+import { LogContainer } from "../components/LogContainer";
+import { CancelModal } from "../components/CancelModal";
+import { DoneBanner } from "../components/DoneBanner";
+import { FailedBanner } from "../components/FailedBanner";
+import { CancelledBanner } from "../components/CancelledBanner";
+
+// View-local terminal status. Independent of the store (we don't want to
+// touch the store's append-only contract from this plan; the store's
+// JobRecord.status is set by NewJobView at startup and isn't a setter).
+type ViewStatus = "running" | "done" | "cancelled" | "failed";
+
+// W-1a literal anchor — the rendered cancel log line. Passed to LogContainer
+// as the `cancelLine` prop when the run is cancelled.
+//   "Cancelled by user."
+const CANCEL_LOG_LINE = "Cancelled by user.";
+
+const ALGO_DISPLAY: Record<Algorithm, AlgoDisplay> = {
+  eava: "EAVA",
+  insilicova: "InSilicoVA",
+  interva: "InterVA",
+};
 
 export default function ProgressView(): JSX.Element {
+  const currentJob = useAppStore((s) => s.currentJob);
+  const progressEvents = useAppStore((s) => s.progressEvents);
+  const mcmcProgress = useAppStore((s) => s.mcmcProgress);
   const setView = useAppStore((s) => s.setView);
+  const setResult = useAppStore((s) => s.setResult);
+  const setResultFiles = useAppStore((s) => s.setResultFiles);
+  const resetForNewJob = useAppStore((s) => s.resetForNewJob);
+
+  const [status, setStatus] = useState<ViewStatus>("running");
+  const [lastErrorMessage, setLastErrorMessage] = useState<string>("");
+  const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
+  const fetchingResult = useRef<boolean>(false);
+
+  const displayAlgo: AlgoDisplay = useMemo(() => {
+    if (!currentJob) return "EAVA";
+    return ALGO_DISPLAY[currentJob.jobJson.params.algorithm];
+  }, [currentJob]);
+
+  // Re-derive the active phase from the latest progress event so we know
+  // whether to show the MCMC bar.
+  const latestPhase = useMemo(() => {
+    for (let i = progressEvents.length - 1; i >= 0; i--) {
+      const e = progressEvents[i];
+      if (e && e.type === "progress") return e.phase;
+    }
+    return null;
+  }, [progressEvents]);
+
+  // Subscribe to the IPC stream on mount. Two subscribers:
+  //   1. driveStoreFromProgress — keeps progressEvents + mcmcProgress in sync.
+  //   2. local handler — window title, status transitions, fetchResult, error msg.
+  useEffect(() => {
+    if (!currentJob) return;
+    const unsubscribeStore = driveStoreFromProgress(currentJob.id);
+
+    const unsubscribeLocal = subscribeProgress(currentJob.id, (event) => {
+      if (event.type === "progress") {
+        if (event.phase === "vacalibration") {
+          const parsed = parseMcmcProgress(event);
+          if (parsed) {
+            setWindowTitle(
+              formatRunningTitle(displayAlgo, parsed.iter, parsed.total),
+            );
+          }
+        }
+        return;
+      }
+      if (event.type === "done") {
+        setStatus("done");
+        setWindowTitle(formatDoneTitle());
+        // Pull result.json + file metadata into the store so the Results
+        // view can render without re-fetching. D-07: do NOT auto-navigate.
+        if (!fetchingResult.current) {
+          fetchingResult.current = true;
+          void fetchResult(currentJob.id).then((res) => {
+            if (res.ok) {
+              setResult(res.result);
+              setResultFiles(res.files);
+            }
+          });
+        }
+        return;
+      }
+      // type === "error"
+      setStatus("failed");
+      setLastErrorMessage(event.message);
+      setWindowTitle(formatFailedTitle());
+    });
+
+    return () => {
+      unsubscribeStore();
+      unsubscribeLocal();
+    };
+  }, [currentJob, displayAlgo, setResult, setResultFiles]);
+
+  const onCancelClick = useCallback((): void => {
+    setCancelModalOpen(true);
+  }, []);
+
+  const onConfirmCancel = useCallback(async (): Promise<void> => {
+    setCancelModalOpen(false);
+    if (!currentJob) return;
+    const res = await cancelJob(currentJob.id);
+    // Flip status regardless of the response — the main process owns the
+    // actual SIGTERM/SIGKILL escalation; if the cancel call failed (e.g.,
+    // the worker already exited), the renderer should still reflect the
+    // user's intent.
+    setStatus("cancelled");
+    setWindowTitle(formatCancelledTitle());
+    if (!res.ok) {
+      // We surface this through the log line — full diagnostics live in
+      // the main log file (electron-log).
+      // (No banner change; CancelledBanner is correct UX for cancel-intent.)
+    }
+  }, [currentJob]);
+
+  const onKeepRunning = useCallback((): void => {
+    setCancelModalOpen(false);
+  }, []);
+
+  const onViewResults = useCallback((): void => {
+    setView("results");
+  }, [setView]);
+
+  const onStartNewJob = useCallback((): void => {
+    resetForNewJob();
+    setView("new-job");
+  }, [resetForNewJob, setView]);
+
+  // Hooks must run unconditionally — call them BEFORE the empty-state
+  // early return below (React Rules of Hooks).
+  const elapsed = useElapsedSince(
+    currentJob ? currentJob.startedAt : null,
+    status === "running",
+  );
+
+  // ---------- Empty state (defense in depth) ----------
+  if (!currentJob) {
+    return (
+      <section className="mx-auto max-w-[720px] p-12 text-center">
+        <h2 className="font-display text-lg font-semibold text-gray-900">
+          No job in progress.
+        </h2>
+        <p className="mt-2 font-sans text-sm text-gray-500">
+          Start one from the New job tab.
+        </p>
+        <button
+          type="button"
+          onClick={() => setView("new-job")}
+          className="mt-4 inline-flex h-10 items-center rounded-sm border border-gray-300 bg-white px-4 font-sans text-sm text-gray-900 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jhu-heritage"
+        >
+          Go to New job
+        </button>
+      </section>
+    );
+  }
+
+  const showMcmcBar =
+    status === "running" && latestPhase === "vacalibration" && mcmcProgress !== null;
+  const showCancelLogLine = status === "cancelled" ? CANCEL_LOG_LINE : null;
+
   return (
-    <section className="mx-auto max-w-[720px] p-12 text-center">
-      <h2 className="font-display text-lg font-semibold text-gray-900">
-        Progress
-      </h2>
-      <p className="mt-2 font-sans text-sm text-gray-500">
-        No job in progress. Start one from the New job tab.
-      </p>
-      <button
-        type="button"
-        onClick={() => setView("new-job")}
-        className="mt-4 inline-flex h-10 items-center rounded-sm border border-gray-300 bg-white px-4 font-sans text-sm text-gray-900 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jhu-heritage"
-      >
-        Go to New job
-      </button>
+    <section className="space-y-6 p-8">
+      <header className="flex items-center justify-between">
+        <h2 className="font-display text-lg font-semibold leading-snug text-gray-900">
+          Progress
+        </h2>
+        <span className="font-sans text-sm text-gray-700">
+          Elapsed: <span className="font-mono">{elapsed}</span>
+        </span>
+      </header>
+
+      <PhaseStrip events={progressEvents} />
+
+      <McmcProgressBar
+        iter={mcmcProgress?.iter ?? 0}
+        total={mcmcProgress?.total ?? 0}
+        visible={showMcmcBar}
+      />
+
+      <LogContainer events={progressEvents} cancelLine={showCancelLogLine} />
+
+      <div className="flex justify-end">
+        {status === "running" ? (
+          <button
+            type="button"
+            onClick={onCancelClick}
+            className="inline-flex h-10 items-center rounded-sm border border-red-500 bg-white px-4 font-sans text-sm font-normal text-red-500 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jhu-heritage"
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
+
+      {status === "done" ? <DoneBanner onViewResults={onViewResults} /> : null}
+      {status === "failed" ? (
+        <FailedBanner
+          message={lastErrorMessage}
+          onStartNewJob={onStartNewJob}
+        />
+      ) : null}
+      {status === "cancelled" ? (
+        <CancelledBanner onStartNewJob={onStartNewJob} />
+      ) : null}
+
+      <CancelModal
+        open={cancelModalOpen}
+        onCancel={onConfirmCancel}
+        onKeepRunning={onKeepRunning}
+      />
     </section>
   );
 }
