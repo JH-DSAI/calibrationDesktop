@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test:renderer-schema": "node tests/renderer/test-new-job-schema.mjs",
     "test:progress-helpers": "node tests/renderer/test-progress-helpers.mjs",
+    "test:results-transform": "node tests/renderer/test-results-transform.mjs",
     "postinstall": "node scripts/copy-fonts.cjs"
   },
   "dependencies": {
