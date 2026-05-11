@@ -58,7 +58,7 @@ Plans:
 - [x] 01-05-PLAN.md — Output writers: result.json, calibration_summary.csv, misclass_matrix.csv (WORK-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 01-07-PLAN.md — Smoke + regression on calib-win01 for all 3 sample CSVs (WORK-01, WORK-04, WORK-09, WORK-10)
+- [x] 01-07-PLAN.md — Smoke + regression on calib-win01 for all 3 sample CSVs (WORK-01, WORK-04, WORK-09, WORK-10)
 
 **Success criteria:**
 1. `Rscript worker/run_job.R --job samples/eava-job.json --out tmp/eava-out/` on `calib-win01` produces all six contract files in `tmp/eava-out/`
