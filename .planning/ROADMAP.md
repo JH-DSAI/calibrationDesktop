@@ -42,6 +42,17 @@
 - WORK-11: No silent substitutions on missing matrix
 - WORK-12: CSV validator aggregates errors; uses frozen error wording from DESIGN.md §5
 
+**Plans:** 7 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — R worker CLI skeleton + nested job.json reader + MCMC param validation (WORK-01, WORK-07)
+- [ ] 01-02-PLAN.md — ndjson emitter + CSV reader with aggregated validation (WORK-02, WORK-09, WORK-12)
+- [ ] 01-03-PLAN.md — Cause-mapping module preserving DESIGN.md §3.5 (WORK-03)
+- [ ] 01-04-PLAN.md — vacalibration() invocation + MCMC progress + no-silent-fallback + Stan compile/load (WORK-04, WORK-06, WORK-08, WORK-09, WORK-11)
+- [ ] 01-05-PLAN.md — Output writers: result.json, calibration_summary.csv, misclass_matrix.csv (WORK-10)
+- [ ] 01-06-PLAN.md — Provision calib-win01: install R/Rtools/packages, recompile Stan, inventory 48 matrices (WORK-08)
+- [ ] 01-07-PLAN.md — Smoke + regression on calib-win01 for all 3 sample CSVs (WORK-01, WORK-04, WORK-09, WORK-10)
+
 **Success criteria:**
 1. `Rscript worker/run_job.R --job samples/eava-job.json --out tmp/eava-out/` on `calib-win01` produces all six contract files in `tmp/eava-out/`
 2. Same run for insilicova and interva sample CSVs produces correct per-algorithm output
