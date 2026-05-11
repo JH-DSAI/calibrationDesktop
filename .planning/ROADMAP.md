@@ -111,7 +111,7 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 02-04-PLAN.md — New-job form: D-01 single-page layout, D-02 inline validation, D-03 drag-drop + Browse, D-04 row-errors banner (UI-01, UI-02, UI-09, UI-10)
 - [x] 02-05-PLAN.md — Progress view: phase strip + MCMC bar + log + cancel modal + done/failed/cancelled banners (UI-03, UI-09, UI-10)
-- [ ] 02-06-PLAN.md — Results view: Compare/Matrix/Files tabs, Recharts chart, ExportMenu (UI-04, UI-05, UI-07, UI-09, UI-10)
+- [x] 02-06-PLAN.md — Results view: Compare/Matrix/Files tabs, Recharts chart, ExportMenu (UI-04, UI-05, UI-07, UI-09, UI-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-07-PLAN.md — End-to-end smoke test on macOS dev (EAVA sample, cancel, invalid inputs, export, JOB-07 audit) — validates all five ROADMAP success criteria

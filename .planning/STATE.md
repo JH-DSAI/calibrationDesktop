@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-05-11T21:30:00.000Z"
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-05-11T21:31:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 14
-  completed_plans: 13
-  percent: 93
+  completed_plans: 14
+  percent: 100
 ---
 
 # Project State
@@ -34,7 +34,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 | # | Phase | Status | Plans | Progress |
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
-| 2 | Electron Shell + Job Manager | ◐ In Progress | 5/7 | 71% |
+| 2 | Electron Shell + Job Manager | ◐ In Progress | 6/7 | 86% |
 | 3 | Windows Installer + Offline Bundle | ○ Pending | 0/0 | 0% |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
@@ -69,6 +69,7 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 | 02 | 02-03 | Main-process Job Manager | 3003392, 70f25c0 | 2026-05-11 |
 | 02 | 02-04 | New-job form view (Mode + 8 controls + drop-zone + banner) | 576b271, 04fbb70 | 2026-05-11 |
 | 02 | 02-05 | Progress view (phase strip + MCMC bar + log + cancel + banners) | 90683ff, b68cfa9 | 2026-05-11 |
+| 02 | 02-06 | Results view (Compare/Matrix/Files tabs + Recharts + ExportMenu) | 0caa753, 2b1bc80 | 2026-05-11 |
 
 ## Performance Metrics
 
@@ -76,6 +77,7 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 |-------|------|---------:|------:|------:|
 | 02 | 02-04 | 6m 18s | 2 | 15 |
 | 02 | 02-05 | 9m 00s | 2 | 14 |
+| 02 | 02-06 | 6m 20s | 2 | 11 |
 
 ## Decisions
 
@@ -86,12 +88,16 @@ Plan Phase 1 (R Worker CLI on Windows) — port the reference R pipeline to a st
 - 02-05: W-7 dynamic STAN COMPILE / STAN LOAD label tracks the most-recent stan-* phase separately from active-step index — flips label as soon as worker emits stan-load, even before MCMC starts
 - 02-05: ProgressView holds component-local `ViewStatus` (running/done/cancelled/failed) — does NOT mutate the store's JobRecord.status (B-3 / store append-only)
 - 02-05: parseMcmcProgress prefers structured `iter`/`total_iter` fields over message regex — forward-compat with worker upgrades
+- 02-06: Raw (unrounded) `value * 100` stored on CompareRow for chart precision; rounding happens at the display boundary via formatPctFromPercent / formatCiFromPercent
+- 02-06: Local TabsBar uses Framer Motion layoutId='results-tab-underline' — explicitly different from top-bar 'tab-underline' so the two motion contexts don't fight
+- 02-06: FilesTab cross-references currentResultFiles by basename suffix (`path.endsWith('/' + name)`) so the canonical six-file order stays UI-driven, not data-driven
+- 02-06: ExportMenu silently swallows IPC rejections in Phase 2 — main's mainLogger.error is the single source of truth; user-visible error toasts deferred to Phase 5
 
 ## Last Session
 
-- **Timestamp:** 2026-05-11T21:30:00Z
-- **Stopped at:** Completed 02-05-PLAN.md
+- **Timestamp:** 2026-05-11T21:31:00Z
+- **Stopped at:** Completed 02-06-PLAN.md
 - **Resume file:** None
 
 ---
-*Last updated: 2026-05-11 after 02-05 completion*
+*Last updated: 2026-05-11 after 02-06 completion*
