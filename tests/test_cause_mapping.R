@@ -38,22 +38,21 @@ source(file.path(repo_root, "worker", "pipeline", "cause_mapping.R"))
 cat("Sourced cause_mapping.R and ndjson.R OK\n")
 
 # Helper: create a capturing emitter that writes to a temp file.
-# The emitter writes ndjson events to a temp file so we can inspect the log.
+# Uses the real ndjson_open() so the emitter shape matches worker/pipeline/ndjson.R
+# (which expects emitter$con + emitter$path, not the older $log_con/$log_path).
 make_capture_emitter <- function() {
   tmp <- tempfile(fileext = ".ndjson")
-  emitter <- new.env(parent = emptyenv())
-  emitter$log_con  <- file(tmp, open = "w", encoding = "UTF-8")
-  emitter$log_path <- tmp
-  emitter
+  ndjson_open(tmp)
 }
 
 read_capture_log <- function(emitter) {
   # Close the connection before reading to flush any buffered output
-  if (!is.null(emitter$log_con)) {
-    tryCatch(close(emitter$log_con), error = function(e) invisible(NULL))
-    emitter$log_con <- NULL
+  ndjson_close(emitter)
+  if (!is.null(emitter$path) && file.exists(emitter$path)) {
+    readLines(emitter$path)
+  } else {
+    character(0)
   }
-  if (file.exists(emitter$log_path)) readLines(emitter$log_path) else character(0)
 }
 
 # Helper: assert with message
