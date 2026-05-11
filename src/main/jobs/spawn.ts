@@ -139,17 +139,35 @@ export function spawnWorker(
     stderrBuf += chunk.toString("utf8").slice(0, room);
   });
 
-  child.on("exit", (code, signal) => {
+  // Node may fire BOTH 'error' (e.g., ENOENT on the Rscript binary) and
+  // 'exit'. Use a one-shot settled flag so onExit runs exactly once — the
+  // job manager's terminal-event path is not idempotent and must not be
+  // double-invoked.
+  let settled = false;
+  function settleExit(
+    code: number | null,
+    signal: NodeJS.Signals | null,
+  ): void {
+    if (settled) return;
+    settled = true;
     onExit(code, signal, stderrBuf);
+  }
+
+  child.on("exit", (code, signal) => {
+    settleExit(code, signal);
   });
 
-  // ENOENT / EACCES on the Rscript binary surfaces as 'error' before 'exit'.
-  // Translate to an exit with code=-1 so callers see a uniform terminator.
+  // WR-05 — Translate 'error' (spawn failed: ENOENT/EACCES on the Rscript
+  // binary, ENOSPC on fork, etc.) into a synthetic exit so killWorker's
+  // `child.once("exit", resolve)` and the manager's terminal-event path
+  // both fire. Without this, the renderer is stuck in "running" forever
+  // and a subsequent cancel never resolves.
   child.on("error", (err: Error) => {
     stderrBuf = `[spawn error] ${err.message}\n${stderrBuf}`.slice(
       0,
       STDERR_BUFFER_CAP,
     );
+    settleExit(-1, null);
   });
 
   return child;
