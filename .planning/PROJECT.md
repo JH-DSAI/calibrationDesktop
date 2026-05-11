@@ -48,6 +48,8 @@ Public health researchers can take a CSV of CCVA algorithm output, click through
 
 ## Context
 
+**Source-of-truth design document:** `/Users/ericliu/projects5/calibrationDesktop3/DESIGN.md` — the comprehensive design contract for this project. All section references throughout this document (e.g., "DESIGN.md §3.5") point there. Every planning artifact (PROJECT.md, REQUIREMENTS.md, ROADMAP.md, phase PLAN.md files) MUST treat DESIGN.md as authoritative. If DESIGN.md is updated, PROJECT.md and downstream artifacts should be reviewed for drift.
+
 **Origin.** The scientific pipeline already exists as the R/Stan package `vacalibration` (Pramanik et al. 2025, 2026) and is currently only usable from the R command line. A reference COMSA dashboard at `/Users/ericliu/projects5/comsa_dashboard` already wraps this pipeline in a web app with a Plumber backend; this project extracts that pipeline into a standalone Windows desktop tool.
 
 **Reference assets the project pulls from:**
@@ -87,6 +89,19 @@ Public health researchers can take a CSV of CCVA algorithm output, click through
 | MVP = single-algorithm end-to-end packaged on Windows | Exercises the entire stack (R + Stan + Electron + installer + offline). Ensemble is additive once the path is proven. | — Pending |
 | Error message wording is frozen at the contract layer (DESIGN.md §5) | Prevents M002 and M003 from drifting into inconsistent phrasing; UI consumes contract text directly. | — Pending |
 | CSV validator aggregates all errors, never fails fast | DESIGN.md §3.3.2 / §5 — the contract is explicit. Users get one full report, not a sequence of single-error retries. | — Pending |
+
+## References
+
+| Document | Path | Role |
+|----------|------|------|
+| **Design Document** | `DESIGN.md` (repo root) | **Source of truth** — architecture, modules, contracts, error wording, packaging, infrastructure |
+| Reference R pipeline | `/Users/ericliu/projects5/comsa_dashboard/backend/jobs/algorithms/vacalibration.R` | Pipeline to port (strip DB / Plumber dependencies) |
+| Reference tests | `/Users/ericliu/projects5/comsa_dashboard/tests/test_vacalibration_backend.R` | Regression test target |
+| vacalibration package | https://github.com/sandy-pramanik/vacalibration | Upstream R/Stan package |
+| rstan | https://mc-stan.org/rstan/ | Stan R interface |
+| Pramanik et al. (2025) | https://doi.org/10.1214/24-AOAS2006 | Method paper |
+| Pramanik et al. (2026) | https://doi.org/10.1136/bmjgh-2025-021747 | Application paper |
+| Electron Builder NSIS | https://www.electron.build/nsis.html | Packaging tool docs |
 
 ## Evolution
 

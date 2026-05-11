@@ -5,6 +5,7 @@
 **Granularity:** Coarse (5 phases)
 **Mode:** YOLO + Parallel
 **Build order:** R worker first, then Electron shell
+**Source-of-truth design:** `DESIGN.md` (repo root). Every phase plan must read DESIGN.md alongside this roadmap before breaking down tasks.
 
 ---
 

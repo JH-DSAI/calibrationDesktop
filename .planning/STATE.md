@@ -7,6 +7,7 @@
 ## Project Reference
 
 See: `.planning/PROJECT.md` (updated 2026-05-11)
+**Source-of-truth design document:** `DESIGN.md` (repo root) — authoritative for architecture, contracts, error wording, packaging, infrastructure
 
 **Core value:** Public health researchers can calibrate VA outputs on Windows, offline, without writing R.
 **Current focus:** Phase 1 — R Worker CLI on Windows

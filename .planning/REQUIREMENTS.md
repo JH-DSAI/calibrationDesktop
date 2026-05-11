@@ -2,6 +2,7 @@
 
 **Defined:** 2026-05-11
 **Core Value:** Public health researchers can take a CSV of CCVA algorithm output and get calibrated CSMFs with credible intervals, on Windows, offline, without writing R code.
+**Source-of-truth design:** `DESIGN.md` (repo root). All section references below (`DESIGN.md §X.Y`) point there. If contracts differ between this file and DESIGN.md, DESIGN.md wins — update this file.
 
 ## v1 Requirements
 
