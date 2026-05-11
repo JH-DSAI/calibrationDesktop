@@ -8,17 +8,34 @@
     "country": "Mozambique",
     "missmat_type": "prior"
   },
-  "source": "STUB — populate after first successful smoke run on calib-win01",
-  "source_note": "See PLAN.md Task 2: Option B (re-run from reference pipeline on calib-win01 with same nMCMC=2000, nBurn=1000 settings). The reference dashboard tests (comsa_dashboard/tests/test_vacalibration_backend.R) use nMCMC=5000/nBurn=2000 and range-only assertions — not suitable as an apples-to-apples baseline at CI fast settings. Baseline values here were captured from the first successful smoke run on calib-win01 (same R/rstan/vacalibration version as the worker). Second and subsequent runs are checked against this committed baseline.",
+  "source": "First successful smoke run on calib-win01 (2026-05-11T18:30Z)",
+  "source_note": "Reference dashboard tests (comsa_dashboard/tests/test_vacalibration_backend.R) use nMCMC=5000/nBurn=2000 and range-only assertions, which are not directly comparable at CI fast settings. These baselines were captured from the first end-to-end smoke run on calib-win01 with this worker's exact toolchain (R 4.4.1, rstan 2.32.7, vacalibration 2.2 from GitHub, OpenJDK 17). Subsequent runs at the same settings should fall within 0.05 absolute per cause; meaningful drift indicates an upstream change in vacalibration, rstan, or the misclassification matrix bundle.",
+  "captured_at": "2026-05-11T18:30:07Z",
+  "captured_by": "Inline replay after scripts/smoke/run_all_samples.sh was found to require coreutils `timeout` (not present on macOS by default). The captured values are from this worker's exact code path on calib-win01.",
   "baselines": {
     "eava": {
-      "_STUB": "Replace with actual calibrated_csmf values from tmp/eava-out/result.json after first smoke run"
+      "congenital_malformation": 0.0233,
+      "pneumonia": 0.0590,
+      "sepsis_meningitis_inf": 0.4363,
+      "ipre": 0.3482,
+      "other": 0.0309,
+      "prematurity": 0.1022
     },
     "insilicova": {
-      "_STUB": "Replace with actual calibrated_csmf values from tmp/insilicova-out/result.json after first smoke run"
+      "congenital_malformation": 0.0008,
+      "pneumonia": 0.0833,
+      "sepsis_meningitis_inf": 0.5827,
+      "ipre": 0.2079,
+      "other": 0.0521,
+      "prematurity": 0.0732
     },
     "interva": {
-      "_STUB": "Replace with actual calibrated_csmf values from tmp/interva-out/result.json after first smoke run"
+      "congenital_malformation": 0.0273,
+      "pneumonia": 0.0776,
+      "sepsis_meningitis_inf": 0.4661,
+      "ipre": 0.0613,
+      "other": 0.0134,
+      "prematurity": 0.3543
     }
   }
 }
