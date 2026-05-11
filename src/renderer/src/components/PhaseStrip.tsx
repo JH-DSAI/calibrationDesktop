@@ -17,27 +17,29 @@
  * as runtime values (labelDefault / labelLoad) and as static strings in
  * `STAN_LABELS` below.
  */
+import { useMemo } from "react";
 import type { NdjsonEvent } from "@shared/contracts";
 import { computeStepStates, PHASE_STEPS } from "../lib/phase-mapping";
 import { PhaseStep } from "./PhaseStep";
 
-// W-7 static grep anchors. PHASE_STEPS already carries these as runtime
-// values; this constant guarantees the literals are in this file even after
-// arbitrary refactors / tree-shakes.
-//   - "STAN COMPILE" (default label, also handles phase === "stan-compile")
-//   - "STAN LOAD"    (dynamic label when latest stan event was phase === "stan-load")
-const STAN_LABELS = {
-  compile: "STAN COMPILE",
-  load: "STAN LOAD",
-} as const;
-void STAN_LABELS;
+// W-7 grep anchors (WR-08). The W-7 dynamic-label literals "STAN COMPILE"
+// and "STAN LOAD" live as runtime values inside PHASE_STEPS in
+// phase-mapping.ts (`labelDefault: "STAN COMPILE"`, `labelLoad: "STAN LOAD"`).
+// The grep gate `grep -E "(stan-load|STAN LOAD|stan-compile|STAN COMPILE)"
+// PhaseStrip.tsx phase-mapping.ts` checks both files together; the comment
+// above keeps the four literals greppable in this file too — no eval-evasion
+// dead-code constant required.
 
 interface PhaseStripProps {
   events: NdjsonEvent[];
 }
 
 export function PhaseStrip({ events }: PhaseStripProps): JSX.Element {
-  const steps = computeStepStates(events);
+  // WR-09 — memoize the O(n) scan over the events array so React doesn't
+  // re-run a 5000-element loop on every progress tick. The deps are tied to
+  // the array reference (the store creates a new array on every event via
+  // [...s.progressEvents, e], so identity changes are the right granularity).
+  const steps = useMemo(() => computeStepStates(events), [events]);
 
   // Render alternating PhaseStep + 1px connector. The outer container is
   // role="list" (the <ul>); children are role="listitem" (PhaseStep). The
