@@ -55,7 +55,7 @@ Plans:
 - [x] 01-04-PLAN.md — vacalibration() invocation + MCMC progress + no-silent-fallback + Stan compile/load (WORK-04, WORK-06, WORK-08, WORK-09, WORK-11)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-05-PLAN.md — Output writers: result.json, calibration_summary.csv, misclass_matrix.csv (WORK-10)
+- [x] 01-05-PLAN.md — Output writers: result.json, calibration_summary.csv, misclass_matrix.csv (WORK-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-07-PLAN.md — Smoke + regression on calib-win01 for all 3 sample CSVs (WORK-01, WORK-04, WORK-09, WORK-10)
