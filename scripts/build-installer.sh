@@ -310,10 +310,21 @@ done
 
 # Optional: ALSO populate Mac dev local resources/ for npm run dev convenience.
 # Disabled by default; opt in via STAN_DROP_MODE=both.
-if [ "${STAN_DROP_MODE:-vm-only}" = "both" ]; then
-  echo "    [STAN_DROP_MODE=both] Also pulling Stan .rds back to Mac dev via fetch-stan-rds.sh"
-  bash "$PROJECT_ROOT/scripts/build/fetch-stan-rds.sh"
-fi
+#
+# IN-02: explicit case guard so a typo like STAN_DROP_MODE=Both does not
+# silently default to vm-only with no warning. Recognised values are
+# `vm-only` (default) and `both`; anything else emits a stderr warning.
+case "${STAN_DROP_MODE:-vm-only}" in
+  vm-only)
+    ;;
+  both)
+    echo "    [STAN_DROP_MODE=both] Also pulling Stan .rds back to Mac dev via fetch-stan-rds.sh"
+    bash "$PROJECT_ROOT/scripts/build/fetch-stan-rds.sh"
+    ;;
+  *)
+    echo "WARN: STAN_DROP_MODE='${STAN_DROP_MODE}' not recognised (expected vm-only|both); defaulting to vm-only." >&2
+    ;;
+esac
 echo ""
 
 # -----------------------------------------------------------------------------
