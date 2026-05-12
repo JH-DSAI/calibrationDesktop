@@ -14,6 +14,8 @@
     "test:renderer-schema": "node tests/renderer/test-new-job-schema.mjs",
     "test:progress-helpers": "node tests/renderer/test-progress-helpers.mjs",
     "test:results-transform": "node tests/renderer/test-results-transform.mjs",
+    "dist:win": "electron-builder --win nsis --config electron-builder.yml",
+    "dist:win:dir": "electron-builder --win dir --config electron-builder.yml",
     "postinstall": "node scripts/copy-fonts.cjs"
   },
   "dependencies": {
@@ -39,6 +41,7 @@
     "@vitejs/plugin-react": "^4.3.2",
     "autoprefixer": "^10.4.20",
     "electron": "^30.0.0",
+    "electron-builder": "^24.13.0",
     "electron-vite": "^2.3.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^4.0.0-beta.4",

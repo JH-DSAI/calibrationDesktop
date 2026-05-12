@@ -1,0 +1,89 @@
+# electron-builder config — Phase 3 plan 03-02
+#
+# Locked contract (D-05, D-08, D-10, D-17, D-18 from
+# .planning/phases/03-windows-installer-offline-bundle/03-CONTEXT.md).
+# DO NOT relax oneClick / perMachine / deleteAppDataOnUninstall — those are
+# design-locked, see threat-model T-03-02-02 and the smoke checklist.
+#
+# This file is parsed on the Windows build host (calib-win01); Mac dev only
+# uses `npx electron-builder --win dir --config electron-builder.yml` for
+# config-validation, not for installer compose.
+
+appId: org.va-calibration.desktop
+productName: VA-Calibration Desktop
+artifactName: ${productName}-Setup-${version}.${ext}
+
+# electron-vite emits to out/{main,preload,renderer}. electron-builder packs
+# that tree into the asar.
+directories:
+  output: dist
+  buildResources: build
+
+# Files included inside the asar bundle. Everything under extraResources
+# below is bundled-but-not-in-asar (accessible at runtime via
+# process.resourcesPath/<to-key>).
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.{md,map,ts,tsx}"
+  - "!node_modules/{electron,electron-builder,electron-vite,vite,typescript,@types,@vitejs}/**/*"
+
+# extraResources targets (D-10).
+#   resources/r              → <install>/resources/r/        (bundled R + library + Stan .rds)
+#   resources/runtime        → <install>/resources/runtime/  (bundled JDK 17 JRE)
+#   resources/samples        → <install>/resources/samples/  (the 3 UI-08 CSVs)
+#   worker                   → <install>/resources/worker/   (run_job.R + pipeline/)
+#   build                    → <install>/resources/build/    (probe-stan.R + build-info.json)
+#   resources/THIRD_PARTY_LICENSES.md → <install>/resources/THIRD_PARTY_LICENSES.md
+#
+# The Phase 1 diagnostics handler reads build/build-info.json from
+# process.resourcesPath at packaged-mode runtime (env vars are dev-only);
+# see D-18.
+extraResources:
+  - from: resources/r
+    to: r
+    filter:
+      - "**/*"
+  - from: resources/runtime
+    to: runtime
+    filter:
+      - "**/*"
+  - from: resources/samples
+    to: samples
+    filter:
+      - "**/*.csv"
+  - from: worker
+    to: worker
+    filter:
+      - "**/*"
+  - from: build
+    to: build
+    filter:
+      - "**/*.R"
+      - "build-info.json"
+  - from: resources/THIRD_PARTY_LICENSES.md
+    to: THIRD_PARTY_LICENSES.md
+
+# NSIS per-user installer settings (D-05, D-08).
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: VA-Calibration Desktop
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  # D-08: uninstaller preserves %APPDATA%\va-calibration-desktop\ so job
+  # history survives reinstalls — sets up Phase 5. NEVER set this to true
+  # without a corresponding DESIGN.md amendment.
+  deleteAppDataOnUninstall: false
+  warningsAsErrors: true
+  unicode: true
+
+# Windows target — v1 is x64 only; no macOS, no Linux per PROJECT.md.
+win:
+  icon: build/icon.ico
+  publisherName: JHU
+  target:
+    - target: nsis
+      arch:
+        - x64
