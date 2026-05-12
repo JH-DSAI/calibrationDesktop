@@ -219,7 +219,14 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.shellProbeRscript, () => {
     try {
       const rscriptPath = resolveRscriptPath();
-      mainLogger.info("rscript-probe-ok", { path: rscriptPath });
+      // WR-05 (JOB-07 defense-in-depth consistency): omit the full path
+      // from the log line. The shell:get-diagnostics handler enshrines
+      // "never log rscriptPath, javaHome, or any version string value"
+      // (line ~442); this handler must follow the same policy so a future
+      // contributor doesn't have to guess which is canonical. The renderer
+      // still receives the full path in the response — it needs it for the
+      // dev_skipped fallback UX.
+      mainLogger.info("rscript-probe-ok", { hasPath: true });
       return { ok: true as const, path: rscriptPath };
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
