@@ -188,7 +188,9 @@ If Test 4 PDF outcome is `placeholder` (vacalibration 2.0 codepath), this is acc
 Verified post-write:
 
 - `scripts/smoke/phase-03-clean-vm.md` exists (FOUND).
-- Commit `2e27b5e` in `git log` (FOUND).
+- `.planning/phases/03-windows-installer-offline-bundle/03-07-SUMMARY.md` exists (FOUND).
+- Task commit `2e27b5e` (`docs(03-07): add Phase 3 clean Win10 VM smoke checklist`) FOUND in `git log`.
+- Metadata commit `0e167e5` (`docs(03-07): complete Phase 3 clean Win10 VM smoke checklist plan`) FOUND in `git log`.
 - All 17 plan-level verification gates exit 0 (PASS):
   - File exists, title >=1, "Disable network adapter" >=1, exe name >=1, 8 tests via `^### Test [1-8]` (count == 8), PASS/FAIL/N/A >=8, Sign-off >=1, "Load EAVA sample" >=1, SmartScreen >=1, `%LOCALAPPDATA%` >=2, `%APPDATA%` >=2, OpenJDK 17 / Classpath / Microsoft jdk >=1, frozen DESIGN.md §5 string verbatim FOUND, `Status: PASS` >=1, PKG-03/04/05 + UI-08 refs >=4, 670 MB >=1, build-info.json >=1, PDF observation (placeholder / vacalibration 2.0 / vacalibration 2.2) >=1.
 - All 10 orchestrator-strict acceptance criteria PASS:
