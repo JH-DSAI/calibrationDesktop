@@ -151,6 +151,22 @@ During Phase 1 verification we discovered that `vacalibration → openVA → InS
 - **Estimated total installer size:** ~570 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JRE ~80 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets)
 - **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
+**Plans:** 7 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — UI-08 sample-load buttons + Stan startup probe + About/Diagnostics pane (UI-08, PKG-03)
+- [ ] 03-02-PLAN.md — electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME/R_LIBS_USER spawn env (PKG-01)
+- [ ] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01)
+- [ ] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01)
+- [ ] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-06-PLAN.md — End-to-end orchestrator scripts/build-installer.sh + preflight-vm.sh (PKG-01)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-07-PLAN.md — Clean Win10 VM smoke checklist scripts/smoke/phase-03-clean-vm.md (PKG-04, PKG-05)
+
 ---
 
 ### Phase 4: Ensemble Mode
