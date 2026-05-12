@@ -144,11 +144,11 @@ Plans:
 
 During Phase 1 verification we discovered that `vacalibration → openVA → InSilicoVA Depends rJava`, and rJava fails to load unless `JAVA_HOME` points at a real JDK/JRE. The build VM `calib-win01` has Microsoft OpenJDK 17 LTS installed (see `01-r-worker-cli-on-windows/calib-win01-bootstrap-log.md`). For Phase 3 the installer MUST bundle a Java runtime so the end user does not need to install Java themselves.
 
-- **Runtime:** Microsoft OpenJDK 17 LTS **JRE** (not JDK — JRE is ~50% smaller, ~80 MB unpacked)
+- **Runtime:** Microsoft OpenJDK 17 LTS (full JDK; ~180 MB unpacked). Microsoft does NOT publish a JRE-only download for OpenJDK 17, so v1 redistributes the full JDK. The staging directory keeps the name `jdk-17-jre` per CONTEXT D-03.
 - **License:** GPLv2 + Classpath Exception → redistribution allowed; must include the OpenJDK license notice in the installer's third-party licenses doc
 - **Install path:** `C:\Program Files\VA-Calibration-Desktop\runtime\jdk-17-jre\` (private, isolated from any system Java)
 - **JAVA_HOME handling:** the worker launcher (PowerShell wrapper or Electron main process) MUST set `JAVA_HOME` to the bundled path before spawning `Rscript.exe` — do NOT rely on or override the user's machine-level `JAVA_HOME`
-- **Estimated total installer size:** ~570 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JRE ~80 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets)
+- **Estimated total installer size:** ~670 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JDK ~180 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets) (W-2 lock: ships full Microsoft OpenJDK 17 in v1 internal; jlink-trim to ~80 MB JRE-only deferred to v2 — would roll the total back to ~570 MB)
 - **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
 **Plans:** 3/7 plans executed
