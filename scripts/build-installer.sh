@@ -194,9 +194,22 @@ if [ "$SCP_FALLBACK" = "1" ]; then
   # recreate resources/r/library/ from scratch — and resources/runtime/ will
   # be populated by prepare-jre.ps1 on the VM. The .gitignore'd subtrees are
   # naturally empty on Mac dev (or contain only build artifacts we re-fetch).
-  FILES_TO_PUSH=$(ls -1 | grep -v -E '^(node_modules|dist|out|\.git)$' || true)
+  #
+  # WR-01: iterate over `*` (whitespace-safe glob) with explicit case-skips
+  # instead of word-splitting the output of `ls -1 | grep`. A repo file or
+  # directory at root with a space in its name would otherwise split into
+  # multiple non-existent scp arguments and abort the build via `set -e`.
+  # `for f in *` does NOT match dotfiles by default, so .env / .planning /
+  # .claude / .git stay excluded naturally — they are still in the case-skip
+  # set as defense-in-depth in case shopt -s dotglob is ever enabled upstream.
+  # nullglob handles the (impossible) empty-directory case without iterating
+  # over the literal `*` token.
   export SSHPASS="$AZURE_VM_PASSWORD"
-  for f in $FILES_TO_PUSH; do
+  shopt -s nullglob
+  for f in *; do
+    case "$f" in
+      node_modules|dist|out|.git|.env|.planning|.claude|tmp) continue ;;
+    esac
     echo "           scp -r ${f} -> ${VM_REPO_PS}/${f}"
     sshpass -e scp -r \
       -o StrictHostKeyChecking=no \
@@ -204,6 +217,7 @@ if [ "$SCP_FALLBACK" = "1" ]; then
       "$f" \
       "${VM_USER}@${VM_HOST}:${VM_REPO}/"
   done
+  shopt -u nullglob
 fi
 
 # CR-02 defense-in-depth: even after excluding .env from rsync, run a
