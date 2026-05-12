@@ -158,6 +158,10 @@ SCP_FALLBACK=0
 echo "    [2b] Push repo (excluding node_modules, dist, out, .git, resources/r/library, resources/runtime)"
 if command -v rsync >/dev/null 2>&1; then
   echo "         Attempting rsync push (v2 path — will fall back to scp if VM has no rsync)..."
+  # CR-01: use `sshpass -e` (env-var form) instead of `-p "$PWD"` to keep the
+  # VM password out of the local `ps auxww` / `/proc/<pid>/cmdline` listing.
+  # SSHPASS env var is read by sshpass directly and never appears in argv.
+  export SSHPASS="$AZURE_VM_PASSWORD"
   if ! rsync -avz --delete \
       --exclude=node_modules \
       --exclude=dist \
@@ -165,7 +169,7 @@ if command -v rsync >/dev/null 2>&1; then
       --exclude=.git \
       --exclude=resources/r/library \
       --exclude=resources/runtime \
-      -e "sshpass -p \"$AZURE_VM_PASSWORD\" ssh -o StrictHostKeyChecking=no" \
+      -e "sshpass -e ssh -o StrictHostKeyChecking=no" \
       ./ "${VM_USER}@${VM_HOST}:${VM_REPO}/" 2>&1; then
     echo "         rsync failed (likely no rsync on VM); falling back to scp -r per top-level entry."
     SCP_FALLBACK=1
