@@ -43,8 +43,24 @@ fi
 
 # Use SSHPASS env var form (-e flag) to avoid password in process list
 export SSHPASS="$AZURE_VM_PASSWORD"
+
+# SSH connection multiplexing — calib-win01's sshd MaxStartups rate-limits
+# rapid new connections. Every call here reuses a single TCP socket via
+# ControlMaster, so only the FIRST invocation does a full handshake and
+# subsequent calls bypass auth + handshake entirely. The socket is created
+# on demand (ControlMaster=auto) and persists for 120 s of idle after the
+# last call (ControlPersist=120). Socket lives under /tmp keyed by host+port
+# so concurrent shells targeting the same VM share it cleanly.
+CTL_DIR="${TMPDIR:-/tmp}/ssh-mux-$(id -u)"
+mkdir -p "$CTL_DIR"
+chmod 700 "$CTL_DIR" 2>/dev/null || true
+CTL_PATH="$CTL_DIR/%h-%p-%r"
+
 exec sshpass -e ssh \
   -o StrictHostKeyChecking=no \
   -o ConnectTimeout=30 \
+  -o ControlMaster=auto \
+  -o ControlPath="$CTL_PATH" \
+  -o ControlPersist=120 \
   "$VM_USER@$VM_HOST" \
   "$@"

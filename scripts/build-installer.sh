@@ -147,7 +147,7 @@ echo "### STEP 2 — Pre-clean VM staging + push repo to ${VM_USER}@${VM_HOST}:$
 # Pre-clean: remove and recreate the VM staging directory.
 echo "    [2a] Pre-clean: removing ${VM_REPO_PS}/ if present"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "powershell -NoProfile -Command \"Remove-Item -Recurse -Force '${VM_REPO_PS}' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null\""
+  "powershell -NoProfile -Command \"if (Test-Path '${VM_REPO_PS}') { Remove-Item -Recurse -Force '${VM_REPO_PS}' }; New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null; exit 0\""
 
 # Push strategy: prefer rsync (faster diff over the wire) and fall back to
 # `scp -r` per top-level entry if rsync isn't available locally or fails.
@@ -187,37 +187,30 @@ else
 fi
 
 if [ "$SCP_FALLBACK" = "1" ]; then
-  echo "         Using scp -r per top-level entry..."
-  # Enumerate top-level entries excluding node_modules, dist, out, .git, and
-  # the gitignored build-artifact subtrees (resources/r/library, resources/runtime).
-  # We push 'resources' itself, but the wipe in prepare-r-runtime.ps1 will
-  # recreate resources/r/library/ from scratch — and resources/runtime/ will
-  # be populated by prepare-jre.ps1 on the VM. The .gitignore'd subtrees are
-  # naturally empty on Mac dev (or contain only build artifacts we re-fetch).
-  #
-  # WR-01: iterate over `*` (whitespace-safe glob) with explicit case-skips
-  # instead of word-splitting the output of `ls -1 | grep`. A repo file or
-  # directory at root with a space in its name would otherwise split into
-  # multiple non-existent scp arguments and abort the build via `set -e`.
-  # `for f in *` does NOT match dotfiles by default, so .env / .planning /
-  # .claude / .git stay excluded naturally — they are still in the case-skip
-  # set as defense-in-depth in case shopt -s dotglob is ever enabled upstream.
-  # nullglob handles the (impossible) empty-directory case without iterating
-  # over the literal `*` token.
+  # Per-entry scp opens one TCP connection per top-level dir/file — 15+ rapid
+  # connections trip the VM sshd's MaxStartups limit and abort the build with
+  # "Connection reset by peer". Pipe a single tar stream over one ssh session
+  # instead. Windows 10+ OpenSSH ships with bsdtar at C:\Windows\System32\tar.exe
+  # so the remote side decompresses natively without needing Cygwin/MSYS.
+  echo "         Using tar | ssh 'tar -xf -' (single connection)..."
   export SSHPASS="$AZURE_VM_PASSWORD"
-  shopt -s nullglob
-  for f in *; do
-    case "$f" in
-      node_modules|dist|out|.git|.env|.planning|.claude|tmp) continue ;;
-    esac
-    echo "           scp -r ${f} -> ${VM_REPO_PS}/${f}"
-    sshpass -e scp -r \
-      -o StrictHostKeyChecking=no \
-      -o ConnectTimeout=30 \
-      "$f" \
-      "${VM_USER}@${VM_HOST}:${VM_REPO}/"
-  done
-  shopt -u nullglob
+  tar \
+    --exclude=./node_modules \
+    --exclude=./dist \
+    --exclude=./out \
+    --exclude=./.git \
+    --exclude=./.env \
+    --exclude=./.planning \
+    --exclude=./.claude \
+    --exclude=./tmp \
+    --exclude=./resources/r/library \
+    --exclude=./resources/runtime \
+    -cf - . \
+    | sshpass -e ssh \
+        -o StrictHostKeyChecking=no \
+        -o ConnectTimeout=30 \
+        "${VM_USER}@${VM_HOST}" \
+        "tar -xf - -C ${VM_REPO_PS}"
 fi
 
 # CR-02 defense-in-depth: even after excluding .env from rsync, run a
@@ -227,7 +220,7 @@ fi
 # abort when .env is already absent (the common case).
 echo "    [2c] Defense-in-depth: Remove-Item ${VM_REPO_PS}/.env (SilentlyContinue)"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "powershell -NoProfile -Command \"Remove-Item -ErrorAction SilentlyContinue '${VM_REPO_PS}/.env'\""
+  "powershell -NoProfile -Command \"if (Test-Path '${VM_REPO_PS}/.env') { Remove-Item -Force '${VM_REPO_PS}/.env' }; exit 0\""
 echo ""
 
 # -----------------------------------------------------------------------------
@@ -254,7 +247,7 @@ echo ""
 
 echo "### STEP 4 — VM: install-pinned-r-library.R (vacalibration + transitive deps)"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "& 'C:/Program Files/R/R-4.4.1/bin/Rscript.exe' ${VM_REPO_PS}/scripts/win/install-pinned-r-library.R"
+  "\"C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe\" ${VM_REPO_PS}/scripts/win/install-pinned-r-library.R"
 echo ""
 
 # -----------------------------------------------------------------------------
@@ -367,7 +360,7 @@ echo ""
 
 echo "### STEP 9 — VM: aggregate-licenses.R (overwrites resources/THIRD_PARTY_LICENSES.md)"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "& 'C:/Program Files/R/R-4.4.1/bin/Rscript.exe' ${VM_REPO_PS}/scripts/win/aggregate-licenses.R"
+  "\"C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe\" ${VM_REPO_PS}/scripts/win/aggregate-licenses.R"
 echo ""
 
 # -----------------------------------------------------------------------------

@@ -11,7 +11,10 @@
 
 appId: org.va-calibration.desktop
 productName: VA-Calibration Desktop
-artifactName: ${productName}-Setup-${version}.${ext}
+# Hyphenated filename for the installer artifact. productName has a space
+# (used in Start menu / shortcuts), but ${productName}-Setup-... would leak
+# the space into the .exe name, breaking scp/CI tooling.
+artifactName: VA-Calibration-Desktop-Setup-${version}.${ext}
 
 # electron-vite emits to out/{main,preload,renderer}. electron-builder packs
 # that tree into the asar.

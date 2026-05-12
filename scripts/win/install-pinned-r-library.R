@@ -148,8 +148,11 @@ remotes::install_github(
 # Step 4 - Verify every required package is present in STAGING_LIB
 # ---------------------------------------------------------------------------
 cat("\n--- Step 4: Verify every required package in STAGING_LIB ---\n")
+# `remotes` is a build-time tool (used to call install_github above). It is
+# NOT a runtime dependency of the bundled worker, so it does NOT need to be
+# present in STAGING_LIB. Verify only the runtime set.
 verify_pkgs <- c("vacalibration", "rstan", "StanHeaders", "jsonlite", "readr",
-                 "rJava", "openVA", "InSilicoVA", "remotes")
+                 "rJava", "openVA", "InSilicoVA")
 
 missing <- character(0)
 for (pkg in verify_pkgs) {

@@ -141,12 +141,15 @@ if (-not $skipDownload) {
 
     # Microsoft's ZIP contains a single top-level directory like
     # `jdk-17.0.13+11`. Find it via Get-ChildItem -Directory.
-    $innerDirs = Get-ChildItem -Path $TempExtract -Directory
-    if (-not $innerDirs -or $innerDirs.Count -lt 1) {
+    # Wrap with @(...) so $innerDirs is always an array — Get-ChildItem
+    # returns a bare object (no .Count) when exactly one match exists, and
+    # Set-StrictMode rejects ".Count" on non-arrays.
+    $innerDirs = @(Get-ChildItem -Path $TempExtract -Directory)
+    if ($innerDirs.Count -lt 1) {
         Write-Error "HARD-FAIL: No top-level directory found inside $JdkZip after Expand-Archive. Aborting."
         exit 1
     }
-    $innerDir = $innerDirs | Select-Object -First 1
+    $innerDir = $innerDirs[0]
     Write-Host "Inner JDK dir: $($innerDir.FullName) -> $JreDir"
 
     Move-Item -LiteralPath $innerDir.FullName -Destination $JreDir -Force
@@ -168,7 +171,14 @@ if (-not (Test-Path $JavaExe)) {
 }
 
 # `java -version` writes to stderr by convention; merge both streams.
+# `$ErrorActionPreference = 'Stop'` (set at top of script) treats any
+# stderr line from a native command as a terminating error — including
+# benign info lines like the openjdk banner. Drop to Continue around
+# this call so the version-string capture below succeeds.
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 $javaVersionOutput = & "$JavaExe" -version 2>&1 | Out-String
+$ErrorActionPreference = $prevEAP
 Write-Host "java -version output:"
 Write-Host $javaVersionOutput
 

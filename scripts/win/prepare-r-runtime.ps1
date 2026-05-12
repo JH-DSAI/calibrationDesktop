@@ -87,7 +87,7 @@ if (-not (Test-Path $RscriptExe)) {
 Write-Host "Rscript reports:"
 $systemRscriptVersion = & "$RscriptExe" --version 2>&1
 Write-Host "  $systemRscriptVersion"
-if ($systemRscriptVersion -notmatch "R scripting front-end version $([regex]::Escape($RVersion))") {
+if ($systemRscriptVersion -notmatch "(?:R scripting front-end )?version $([regex]::Escape($RVersion))") {
     Write-Error "HARD-FAIL: Rscript reported '$systemRscriptVersion'; expected version $RVersion. Aborting."
     exit 1
 }
@@ -102,8 +102,9 @@ Write-Host "`n--- Step 2: Copy R subset to staging ---" -ForegroundColor Cyan
 $preservedRdsTemp = $null
 $rdsSource = Join-Path $StagingLib "vacalibration\stan"
 if (Test-Path $rdsSource) {
-    $rdsFiles = Get-ChildItem -Path $rdsSource -Filter "*.rds" -File -ErrorAction SilentlyContinue
-    if ($rdsFiles -and $rdsFiles.Count -gt 0) {
+    # Wrap with @(...) so single-element results expose .Count under StrictMode.
+    $rdsFiles = @(Get-ChildItem -Path $rdsSource -Filter "*.rds" -File -ErrorAction SilentlyContinue)
+    if ($rdsFiles.Count -gt 0) {
         $preservedRdsTemp = Join-Path $env:TEMP "prepare-r-runtime-rds-$([Guid]::NewGuid().ToString('N'))"
         New-Item -ItemType Directory -Path $preservedRdsTemp -Force | Out-Null
         foreach ($rds in $rdsFiles) {
@@ -183,7 +184,7 @@ if (-not (Test-Path $stagingRscript)) {
 $stagingVersion = & "$stagingRscript" --version 2>&1
 Write-Host "Staging Rscript reports:"
 Write-Host "  $stagingVersion"
-if ($stagingVersion -notmatch "R scripting front-end version $([regex]::Escape($RVersion))") {
+if ($stagingVersion -notmatch "(?:R scripting front-end )?version $([regex]::Escape($RVersion))") {
     Write-Error "HARD-FAIL: Staging Rscript reported '$stagingVersion'; expected version $RVersion. Aborting."
     exit 1
 }

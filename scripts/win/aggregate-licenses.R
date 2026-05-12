@@ -137,14 +137,18 @@ on.exit(setwd(old_wd), add = TRUE)
 setwd(PROJECT_ROOT)
 
 npm_raw <- tryCatch(
+  # `--prod` is deprecated in npm 9+; use `--omit=dev`. With the old flag npm
+  # writes a deprecation warning to stdout under some configs (`npm warn ...`)
+  # which contaminates the JSON. We also keep stderr separate so any other
+  # warnings can't bleed into the JSON either.
   system2(
     "npm",
-    args   = c("ls", "--prod", "--json", "--all"),
+    args   = c("ls", "--omit=dev", "--json", "--all"),
     stdout = TRUE,
-    stderr = TRUE
+    stderr = FALSE
   ),
   error = function(e) {
-    stop(sprintf("HARD-FAIL: failed to invoke `npm ls --prod --json --all` in %s: %s", PROJECT_ROOT, conditionMessage(e)))
+    stop(sprintf("HARD-FAIL: failed to invoke `npm ls --omit=dev --json --all` in %s: %s", PROJECT_ROOT, conditionMessage(e)))
   }
 )
 
