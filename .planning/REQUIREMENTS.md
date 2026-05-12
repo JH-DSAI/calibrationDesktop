@@ -49,7 +49,7 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 ### Packaging + offline operation
 
 - [x] **PKG-01**: NSIS `.exe` installer produced by Electron Builder bundles the Electron app, R 4.4+, private R library, precompiled Stan `.rds`, and three sample CSVs
-- [ ] **PKG-02**: Stan `.rds` files are recompiled on the Windows build VM (`calib-win01`) before packaging and shipped as compiled artifacts
+- [x] **PKG-02**: Stan `.rds` files are recompiled on the Windows build VM (`calib-win01`) before packaging and shipped as compiled artifacts
 - [x] **PKG-03**: First launch verifies the bundled Stan `.rds` files load successfully and reports a clear error if not
 - [ ] **PKG-04**: Installed app runs entirely offline — no remote API calls, no telemetry, no package installation at runtime
 - [ ] **PKG-05**: Clean Windows 10 VM smoke test: install → load EAVA sample → run end-to-end → verify output files → uninstall
@@ -118,7 +118,7 @@ Phase mapping populated during roadmap creation.
 | UI-09 | Phase 2 | Complete |
 | UI-10 | Phase 2 | Complete |
 | PKG-01 | Phase 3 | Complete |
-| PKG-02 | Phase 3 | Pending |
+| PKG-02 | Phase 3 | Complete |
 | PKG-03 | Phase 3 | Complete |
 | PKG-04 | Phase 3 | Pending |
 | PKG-05 | Phase 3 | Pending |

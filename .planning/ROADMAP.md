@@ -15,7 +15,7 @@
 |---|-------|------|--------------|------------------|
 | 1 | R Worker CLI on Windows | Standalone `Rscript run_job.R` runs single-algorithm calibration end-to-end on the Azure Windows VM, producing the deterministic output contract from sample CSVs. | WORK-01..04, WORK-06..12 (11) | 5 |
 | 2 | Electron Shell + Job Manager | 7/7 | Complete   | 2026-05-11 |
-| 3 | Windows Installer + Offline Bundle | 3/7 | In Progress|  |
+| 3 | Windows Installer + Offline Bundle | 5/7 | In Progress|  |
 | 4 | Ensemble Mode | Multi-file upload runs `vacalibration(..., ensemble=TRUE)` and shows overall + per-algorithm CSMF. | WORK-05, UI-06 (2) | 3 |
 | 5 | Job History | Local runs are listed with reopen / delete / open-folder actions. | JOB-06 (1) | 3 |
 
@@ -151,7 +151,7 @@ During Phase 1 verification we discovered that `vacalibration → openVA → InS
 - **Estimated total installer size:** ~670 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JDK ~180 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets) (W-2 lock: ships full Microsoft OpenJDK 17 in v1 internal; jlink-trim to ~80 MB JRE-only deferred to v2 — would roll the total back to ~570 MB)
 - **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
-**Plans:** 4/7 plans executed
+**Plans:** 5/7 plans executed
 
 Plans:
 **Wave 1**
@@ -159,7 +159,7 @@ Plans:
 - [x] 03-02-PLAN.md — electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME/R_LIBS_USER spawn env (PKG-01) ✓ 2026-05-12 (475a110, bb0c41e)
 - [x] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01) ✓ 2026-05-12
 - [x] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01) ✓ 2026-05-12 (239036d)
-- [ ] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
+- [x] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-06-PLAN.md — End-to-end orchestrator scripts/build-installer.sh + preflight-vm.sh (PKG-01)
