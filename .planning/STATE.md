@@ -4,7 +4,7 @@ milestone: v1.0
 milestone_name: milestone
 status: phase-3-in-flight
 stopped_at: Completed 03-02-PLAN.md (electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME / R_LIBS spawn env + placeholder icons)
-last_updated: "2026-05-12T15:35:03Z"
+last_updated: "2026-05-12T15:44:39.310Z"
 progress:
   total_phases: 5
   completed_phases: 2
@@ -115,12 +115,13 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 - 03-02: buildWorkerEnv() prepends bundled-R-bin to PATH in packaged mode as defense-in-depth — current Phase 1 worker does not spawn nested Rscripts but adding this costs nothing and forecloses a silent-fallback surface
 - 03-02: Used a lazy require("electron") inside getElectronApp() instead of a static import so the unit test harness (tsc-compiles rscript.ts standalone with @types/node and requires from plain Node) continues to pass without modification
 - 03-02: Type-narrowed process.resourcesPath via inline `(process as NodeJS.Process & { resourcesPath: string }).resourcesPath` cast rather than augmenting tsconfig.node.json — localises the Electron-only assumption to one line; future test harnesses don't need to import Electron types
+- [Phase ?]: Pinned vacalibration GitHub SHA 02645051968bb26ecf9bb335ba39de9bff04a264 (sandy-pramanik/vacalibration@HEAD on 2026-05-12) — first plan to record an explicit SHA after Phase 1's @HEAD install. PPM snapshot date pinned at 2026-01-01.
 
 ## Last Session
 
 - **Timestamp:** 2026-05-12T15:35:03Z
 - **Stopped at:** Completed 03-02-PLAN.md (electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME / R_LIBS spawn env + placeholder icons)
-- **Resume file:** Wave 1 remaining: 03-03 (resources/r/), 03-04 (resources/runtime/), 03-05 (THIRD_PARTY_LICENSES.md). Wave 2 = 03-06 (build orchestrator). Wave 3 = 03-07 (smoke).
+- **Resume file:** None
 
 ---
 *Last updated: 2026-05-12 after 03-02 completion (Phase 3 Wave 1 plan 2/5 done).*

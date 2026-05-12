@@ -15,7 +15,7 @@
 |---|-------|------|--------------|------------------|
 | 1 | R Worker CLI on Windows | Standalone `Rscript run_job.R` runs single-algorithm calibration end-to-end on the Azure Windows VM, producing the deterministic output contract from sample CSVs. | WORK-01..04, WORK-06..12 (11) | 5 |
 | 2 | Electron Shell + Job Manager | 7/7 | Complete   | 2026-05-11 |
-| 3 | Windows Installer + Offline Bundle | NSIS `.exe` bundles R + private library + Stan `.rds` + samples; clean Windows 10 VM can install and run a sample end-to-end fully offline. | PKG-01..05, UI-08 (6) | 4 |
+| 3 | Windows Installer + Offline Bundle | 3/7 | In Progress|  |
 | 4 | Ensemble Mode | Multi-file upload runs `vacalibration(..., ensemble=TRUE)` and shows overall + per-algorithm CSMF. | WORK-05, UI-06 (2) | 3 |
 | 5 | Job History | Local runs are listed with reopen / delete / open-folder actions. | JOB-06 (1) | 3 |
 
@@ -151,13 +151,13 @@ During Phase 1 verification we discovered that `vacalibration → openVA → InS
 - **Estimated total installer size:** ~570 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JRE ~80 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets)
 - **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
-**Plans:** 7 plans
+**Plans:** 3/7 plans executed
 
 Plans:
 **Wave 1**
 - [x] 03-01-PLAN.md — UI-08 sample-load buttons + Stan startup probe + About/Diagnostics pane (UI-08, PKG-03) ✓ 2026-05-12 (e019ee6, d0efaf1, 33c19c8)
 - [x] 03-02-PLAN.md — electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME/R_LIBS_USER spawn env (PKG-01) ✓ 2026-05-12 (475a110, bb0c41e)
-- [ ] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01)
+- [x] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01)
 - [ ] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01)
 - [ ] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
 
