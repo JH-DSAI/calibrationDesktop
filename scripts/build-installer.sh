@@ -162,11 +162,19 @@ if command -v rsync >/dev/null 2>&1; then
   # VM password out of the local `ps auxww` / `/proc/<pid>/cmdline` listing.
   # SSHPASS env var is read by sshpass directly and never appears in argv.
   export SSHPASS="$AZURE_VM_PASSWORD"
+  # CR-02: explicitly exclude .env (contains AZURE_VM_PASSWORD), .planning,
+  # .claude, and tmp from the rsync push. The .env file would otherwise
+  # land on the VM at C:/Users/azureuser/calibrationDesktop/.env and
+  # persist across the build (no later step removes it).
   if ! rsync -avz --delete \
       --exclude=node_modules \
       --exclude=dist \
       --exclude=out \
       --exclude=.git \
+      --exclude=.env \
+      --exclude=.planning \
+      --exclude=.claude \
+      --exclude=tmp \
       --exclude=resources/r/library \
       --exclude=resources/runtime \
       -e "sshpass -e ssh -o StrictHostKeyChecking=no" \
@@ -197,6 +205,15 @@ if [ "$SCP_FALLBACK" = "1" ]; then
       "${VM_USER}@${VM_HOST}:${VM_REPO}/"
   done
 fi
+
+# CR-02 defense-in-depth: even after excluding .env from rsync, run a
+# best-effort `Remove-Item` on the VM to scrub any .env left over from a
+# previous build (e.g., before this fix landed) or a future regression in
+# the rsync filter. -ErrorAction SilentlyContinue so the build does not
+# abort when .env is already absent (the common case).
+echo "    [2c] Defense-in-depth: Remove-Item ${VM_REPO_PS}/.env (SilentlyContinue)"
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
+  "powershell -NoProfile -Command \"Remove-Item -ErrorAction SilentlyContinue '${VM_REPO_PS}/.env'\""
 echo ""
 
 # -----------------------------------------------------------------------------
