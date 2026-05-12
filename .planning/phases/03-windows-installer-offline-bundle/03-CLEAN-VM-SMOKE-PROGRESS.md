@@ -1,4 +1,39 @@
-# Phase 3 Clean-VM Smoke — Session Progress (Pause 2026-05-12)
+# Phase 3 Clean-VM Smoke — Session Progress (Pause 2 2026-05-12 21:00 UTC)
+
+## Latest update (post rc2 smoke)
+
+rc2 (commit `87d590a`) FIXED the LAPACK error from rc1. Worker now runs
+MCMC sampling to completion (R-hat warnings appear, proving 200 iters ran).
+New failure surfaced at post-MCMC diagnostic step:
+
+  `there is no package called 'knitr'`
+
+knitr lives in rstan's Suggests chain (not Depends/Imports/LinkingTo), so
+our HARD_DEPS walk missed it.
+
+Structural fix in commit `e532360`:
+- Added `tools::package_dependencies(..., which=c("Depends","Imports","LinkingTo","Suggests"))`
+  recursive closure walk in install-pinned-r-library.R
+- Expanded verify list with knitr + 7 friends (xfun, evaluate, highr, yaml,
+  stringi, stringr, digest)
+- Next build (v0.1.0-rc3) should contain the complete runtime closure.
+
+To produce v0.1.0-rc3:
+1. `bash scripts/build-installer.sh` (~30 min wall)
+2. `gh release create v0.1.0-rc3 dist/VA-Calibration-Desktop-Setup-0.1.0.exe --repo cliu238/calibrationDesktop ...`
+3. Update `/tmp/clean-vm-extract-rc2.ps1` rc2→rc3 + SHA; run via az run-command.
+4. Expect: `WORKER_EXITCODE=0`, `MMAT_ROW0_SUM=1`, `TEST4_VERDICT=PASS`.
+
+If rc3 ALSO surfaces a missing package, you have two options:
+- Patch (quick): add it to PINNED_PKGS + commit; rebuild.
+- Structural (better): the closure walker fallback failed — investigate
+  why `tools::package_dependencies()` didn't include it. Could be the
+  package is loaded via `requireNamespace()` from a non-listed call.
+
+---
+
+## Original (rc1 attempt)
+
 
 This document captures where the clean-VM smoke stopped and what's left.
 It exists so the next session (or you, manually) can resume without re-deriving
