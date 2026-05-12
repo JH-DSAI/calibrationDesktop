@@ -19,6 +19,7 @@
  */
 import { ipcMain, BrowserWindow, type WebContents } from "electron";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { WorkerChild } from "./spawn";
 
@@ -51,6 +52,38 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // the job dir, blocking the IPC roundtrip for tens of seconds with no UX
 // feedback. Kept in sync with the renderer constant by convention.
 const MAX_CSV_BYTES = 50 * 1024 * 1024;
+
+/**
+ * WR-04 (Phase 3) — csvSourcePath input validation for `job:start`.
+ *
+ * Defense-in-depth shape check on the renderer-supplied CSV path. The
+ * legitimate sources at the renderer trust boundary are:
+ *   (a) `shell:resolve-sample-path` — main returns process.resourcesPath/
+ *       samples/sample_<algo>_neonate.csv (project-static).
+ *   (b) `shell:show-open-dialog` — main returns an OS-blessed absolute path
+ *       that the user explicitly selected.
+ *
+ * Both produce non-empty absolute string paths. This guard rejects:
+ *   - non-string inputs (number, object, null, undefined)
+ *   - the empty string
+ *   - relative paths (path.isAbsolute === false)
+ *
+ * It deliberately does NOT enforce a directory prefix: the showOpenDialog
+ * path is by design unconstrained ("any file the user wants to calibrate")
+ * and constraining it would break the documented Browse flow. CSP +
+ * sandbox: true + contextIsolation make a renderer-side forged path
+ * unreachable in practice; this is hardening for a future regression in
+ * those layers.
+ *
+ * JOB-07 safe: returns null on rejection. The caller logs a reason without
+ * the raw value (which could be user-CSV-derived in a regressed renderer).
+ */
+function validateCsvSourcePath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  if (raw.length === 0) return null;
+  if (!path.isAbsolute(raw)) return null;
+  return raw;
+}
 
 interface JobEntry {
   status: JobStatus;
@@ -296,10 +329,25 @@ export function registerJobIpc(): void {
       | { ok: true; jobId: string; jobDir: string }
       | { ok: false; error: string }
     > => {
+      // WR-04 — reject non-string / empty / relative csvSourcePath inputs
+      // BEFORE createJob() runs. The legitimate renderer-side producers
+      // (shell:resolve-sample-path, shell:show-open-dialog) always emit
+      // non-empty absolute strings. JOB-07: log only the reason, not the
+      // raw value (which could be user-CSV-derived in a regressed renderer).
+      const csvSourcePath = validateCsvSourcePath(args?.csvSourcePath);
+      if (csvSourcePath === null) {
+        mainLogger.warn("job-start-rejected", {
+          reason: "csvSourcePath must be a non-empty absolute path string",
+        });
+        return {
+          ok: false,
+          error: "CSV source path is required and must be an absolute path.",
+        };
+      }
       try {
         const { jobId, jobDir } = await createJob(
           args.jobJson,
-          args.csvSourcePath,
+          csvSourcePath,
           e.sender,
         );
         const started = startJob(jobId);
