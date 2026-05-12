@@ -98,8 +98,11 @@ echo ""
 # -----------------------------------------------------------------------------
 
 echo "Probe 1: R scripting front-end version 4.4 (R 4.4+ installed)"
-R_VERSION_OUT=$(vm_run "& 'C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe' --version 2>&1" 2>&1 || true)
-if echo "$R_VERSION_OUT" | grep -Eq "R scripting front-end version 4\.4|R 4\.4"; then
+# SSH defaults to cmd.exe on Windows. cmd.exe runs a double-quoted exe path
+# directly — no PowerShell call operator needed. The previous `&` was
+# PowerShell-only syntax and triggered cmd.exe's "& was unexpected" error.
+R_VERSION_OUT=$(vm_run '"C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe" --version 2>&1' 2>&1 || true)
+if echo "$R_VERSION_OUT" | grep -Eq "version 4\.4|R scripting front-end version 4\.4"; then
   ok "R 4.4+ found (Rscript --version reported 4.4)"
 else
   fail "R 4.4 not found at C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe"
@@ -148,7 +151,7 @@ fi
 # -----------------------------------------------------------------------------
 
 echo "Probe 4: vacalibration installed system-wide on the VM (proves Phase 1 intact)"
-VACAL_VER_OUT=$(vm_run "& 'C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe' -e \"cat(as.character(packageVersion('vacalibration')))\" 2>&1" 2>&1 || true)
+VACAL_VER_OUT=$(vm_run '"C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe" -e "cat(as.character(packageVersion(\"vacalibration\")))" 2>&1' 2>&1 || true)
 VACAL_VER=$(echo "$VACAL_VER_OUT" | tr -d '\r' | grep -Eo '^[0-9]+\.[0-9]+(\.[0-9]+)?$' | head -1 || true)
 if [ -n "$VACAL_VER" ]; then
   ok "vacalibration installed system-wide (version $VACAL_VER)"
