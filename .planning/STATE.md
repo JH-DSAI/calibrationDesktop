@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase-3-in-flight
-stopped_at: Completed 03-02-PLAN.md (electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME / R_LIBS spawn env + placeholder icons)
-last_updated: "2026-05-12T15:44:39.310Z"
+stopped_at: Completed 03-04-PLAN.md (prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed + ROADMAP W-2 size lock)
+last_updated: "2026-05-12T16:10:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 21
-  completed_plans: 17
-  percent: 81
+  completed_plans: 19
+  percent: 90
 ---
 
 # Project State
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ◐ In flight | 2/7 | 29% (Wave 1 plans 03-01 + 03-02 complete) |
+| 3 | Windows Installer + Offline Bundle | ◐ In flight | 4/7 | 57% (Wave 1 plans 03-01 + 03-02 + 03-03 + 03-04 complete) |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -78,6 +78,8 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 02 | 02-07 | End-to-end smoke checklist (8 tests; human-verify gate OPEN) | 7497e58 | 2026-05-11 |
 | 03 | 03-01 | UI-08 sample buttons + Stan startup probe + About/Diagnostics pane | e019ee6, d0efaf1, 33c19c8 | 2026-05-12 |
 | 03 | 03-02 | electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME / R_LIBS spawn env + placeholder icons | 475a110, bb0c41e | 2026-05-12 |
+| 03 | 03-03 | VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R | (per 03-03 summary) | 2026-05-12 |
+| 03 | 03-04 | VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed + ROADMAP W-2 size lock | 239036d | 2026-05-12 |
 
 ## Performance Metrics
 
@@ -89,6 +91,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 02 | 02-07 | 1m 49s | 1 | 1 |
 | 03 | 03-01 | ~55m | 3 | 11 |
 | 03 | 03-02 | 5m 29s | 2 | 10 |
+| 03 | 03-04 | 17m 00s | 1 | 5 |
 
 ## Decisions
 
@@ -116,12 +119,15 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 - 03-02: Used a lazy require("electron") inside getElectronApp() instead of a static import so the unit test harness (tsc-compiles rscript.ts standalone with @types/node and requires from plain Node) continues to pass without modification
 - 03-02: Type-narrowed process.resourcesPath via inline `(process as NodeJS.Process & { resourcesPath: string }).resourcesPath` cast rather than augmenting tsconfig.node.json — localises the Electron-only assumption to one line; future test harnesses don't need to import Electron types
 - [Phase ?]: Pinned vacalibration GitHub SHA 02645051968bb26ecf9bb335ba39de9bff04a264 (sandy-pramanik/vacalibration@HEAD on 2026-05-12) — first plan to record an explicit SHA after Phase 1's @HEAD install. PPM snapshot date pinned at 2026-01-01.
+- [Phase ?]: 03-04: W-2 lock — v1 ships full Microsoft OpenJDK 17 (~180 MB unpacked); ROADMAP installer-size estimate 570 → 670 MB. $UseJlink toggle preserved at $false; v2 external release can flip the literal.
+- [Phase ?]: 03-04: W-4 lock — aggregate-licenses.R drives the npm walk via system2(npm, ls --prod --json --all) parsed by jsonlite. Skips @types/* and "private": true. NOT a list.dirs(node_modules) walk.
+- [Phase ?]: 03-04: Seed THIRD_PARTY_LICENSES.md is committed (covers R/JDK/Electron/top-level R+npm/fonts) so Plan 06 can bundle a non-empty file on a fresh checkout before aggregate-licenses.R has overwritten it on the build VM.
 
 ## Last Session
 
-- **Timestamp:** 2026-05-12T15:35:03Z
-- **Stopped at:** Completed 03-02-PLAN.md (electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME / R_LIBS spawn env + placeholder icons)
+- **Timestamp:** 2026-05-12T16:10:00Z
+- **Stopped at:** Completed 03-04-PLAN.md (prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed + ROADMAP W-2 size lock)
 - **Resume file:** None
 
 ---
-*Last updated: 2026-05-12 after 03-02 completion (Phase 3 Wave 1 plan 2/5 done).*
+*Last updated: 2026-05-12 after 03-04 completion (Phase 3 Wave 1 plan 4/5 done; 03-05 remaining to close Wave 1).*

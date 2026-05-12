@@ -151,14 +151,14 @@ During Phase 1 verification we discovered that `vacalibration → openVA → InS
 - **Estimated total installer size:** ~670 MB unpacked (R ~250 MB + rstan/StanHeaders ~150 MB + vacalibration + transitive R deps ~80 MB + Java JDK ~180 MB + Stan .rds ~3 MB + Electron app ~70 MB + samples + assets) (W-2 lock: ships full Microsoft OpenJDK 17 in v1 internal; jlink-trim to ~80 MB JRE-only deferred to v2 — would roll the total back to ~570 MB)
 - **Alternative considered:** Eclipse Temurin JRE 17 — drop-in replacement, slightly larger community footprint. Decision deferred to Phase 3 planning.
 
-**Plans:** 3/7 plans executed
+**Plans:** 4/7 plans executed
 
 Plans:
 **Wave 1**
 - [x] 03-01-PLAN.md — UI-08 sample-load buttons + Stan startup probe + About/Diagnostics pane (UI-08, PKG-03) ✓ 2026-05-12 (e019ee6, d0efaf1, 33c19c8)
 - [x] 03-02-PLAN.md — electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME/R_LIBS_USER spawn env (PKG-01) ✓ 2026-05-12 (475a110, bb0c41e)
-- [x] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01)
-- [ ] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01)
+- [x] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01) ✓ 2026-05-12
+- [x] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01) ✓ 2026-05-12 (239036d)
 - [ ] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
 
 **Wave 2** *(blocked on Wave 1 completion)*
