@@ -23,3 +23,11 @@ tmp/
 *.rds
 .Rhistory
 .RData
+
+# Phase 3 build artifacts — fetched/installed at build time, not committed.
+# resources/r/library/   — bundled R 4.4 private library (vacalibration + deps,
+#                          plus the precompiled Stan .rds fetched by
+#                          scripts/build/fetch-stan-rds.sh from calib-win01)
+# resources/runtime/     — bundled Microsoft OpenJDK 17 LTS JRE (D-03)
+resources/r/library/**
+resources/runtime/**
