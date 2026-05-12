@@ -360,6 +360,13 @@ output_dir <- dirname(OUTPUT_MD)
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 }
+# IN-04: useBytes = TRUE writes byte-identical R strings without conversion.
+# The aggregator constructs UTF-8 content in memory, so this preserves it
+# correctly. The output is BOM-less UTF-8 by contract: the seed
+# resources/THIRD_PARTY_LICENSES.md is also expected to be BOM-less UTF-8,
+# and any future revision that merges seed content (currently the seed is
+# only checked for presence at line 63-67) must preserve that expectation
+# OR add an explicit Encoding<- cast at the read step.
 writeLines(markdown, OUTPUT_MD, useBytes = TRUE)
 
 cat(sprintf("Wrote %d R-packages + %d node-packages to %s\n",
