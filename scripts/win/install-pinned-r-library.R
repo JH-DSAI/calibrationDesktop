@@ -58,13 +58,26 @@ HARD_DEPS <- c("Depends", "Imports", "LinkingTo")
 # Packages installed from the PPM snapshot. vacalibration is NOT in this list -
 # it goes through remotes::install_github with the SHA pin below.
 PINNED_PKGS <- c(
+  # Direct deps of the worker / vacalibration / openVA / InSilicoVA:
   "rstan",
   "StanHeaders",
   "jsonlite",
   "readr",
   "rJava",
   "openVA",
-  "InSilicoVA"
+  "InSilicoVA",
+  # Explicit additions covering transitive deps that DESCRIPTION-walking
+  # under HARD_DEPS = c("Depends","Imports","LinkingTo") misses:
+  #
+  # - MCMCpack — vacalibration Imports MCMCpack (verified by smoke regression
+  #   "could not find function 'MCMCmetrop1R'" / package not installed).
+  # - foreach  — required transitively by plyr/MCMCpack chains; not pulled in
+  #   automatically because some intermediate package lists it in Suggests only.
+  # - fansi    — pillar/crayon transitive; pillar lists it in Suggests so the
+  #   HARD_DEPS walk does not pick it up.
+  "MCMCpack",
+  "foreach",
+  "fansi"
 )
 
 cat("=== install-pinned-r-library.R starting ===\n")
@@ -89,10 +102,25 @@ if (!dir.exists(STAGING_LIB)) {
   cat(sprintf("STAGING_LIB exists: %s\n", STAGING_LIB))
 }
 
-# Prepend STAGING_LIB to libPaths so install.packages can resolve already-installed
-# deps without hitting the system R library on calib-win01.
-.libPaths(c(STAGING_LIB, .libPaths()))
-cat(sprintf(".libPaths() now: %s\n\n", paste(.libPaths(), collapse = " | ")))
+# IMPORTANT — restrict libPaths to STAGING_LIB + .Library (base R) during
+# the entire install. The Phase 1 bootstrap installed vacalibration AND its
+# transitive deps (R6, cli, rlang, tibble, vroom, hms, lifecycle, ...) into
+# the build VM's USER library at C:\Users\azureuser\AppData\Local\R\.... If
+# those user-library entries are visible in `.libPaths()`, install.packages()
+# treats those packages as "already installed" and SKIPS writing them into
+# STAGING_LIB even though `lib = STAGING_LIB` is set. The result is a missing
+# package set at user runtime (e.g. "there is no package called 'R6'").
+#
+# Solution: tighten the search path so dependency resolution can ONLY see
+# the install target and base R. .Library stays so install.packages itself
+# can load methods/utils/etc.; the user library is dropped entirely. We
+# save the original and restore it on exit so nothing else on the VM is
+# affected.
+ORIG_LIBPATHS <- .libPaths()
+on.exit(.libPaths(ORIG_LIBPATHS), add = TRUE)
+.libPaths(c(STAGING_LIB, .Library))
+
+cat(sprintf(".libPaths() restricted to: %s\n\n", paste(.libPaths(), collapse = " | ")))
 
 # ---------------------------------------------------------------------------
 # Step 2 - Install all CRAN-available deps from PPM into STAGING_LIB
@@ -150,9 +178,23 @@ remotes::install_github(
 cat("\n--- Step 4: Verify every required package in STAGING_LIB ---\n")
 # `remotes` is a build-time tool (used to call install_github above). It is
 # NOT a runtime dependency of the bundled worker, so it does NOT need to be
-# present in STAGING_LIB. Verify only the runtime set.
-verify_pkgs <- c("vacalibration", "rstan", "StanHeaders", "jsonlite", "readr",
-                 "rJava", "openVA", "InSilicoVA")
+# present in STAGING_LIB. Verify the runtime set PLUS the critical
+# transitive deps that the worker actually loads at runtime — catching the
+# "there is no package called 'R6'" smoke regression class explicitly.
+verify_pkgs <- c(
+  # Direct deps
+  "vacalibration", "rstan", "StanHeaders", "jsonlite", "readr",
+  "rJava", "openVA", "InSilicoVA",
+  # Transitive deps loaded by readr / tibble / vroom / rlang chain:
+  "R6", "cli", "rlang", "tibble", "vroom", "hms", "lifecycle", "tzdb",
+  "vctrs", "pillar", "magrittr", "fansi", "glue", "utf8",
+  # Transitive deps loaded by rstan:
+  "Rcpp", "RcppParallel", "RcppEigen", "BH", "inline", "loo",
+  "pkgbuild", "withr", "QuickJSR",
+  # Transitive deps from vacalibration / openVA / InSilicoVA / etc.:
+  "ggplot2", "plyr", "foreach", "MCMCpack", "Matrix", "coda",
+  "InterVA4", "InterVA5"
+)
 
 missing <- character(0)
 for (pkg in verify_pkgs) {
