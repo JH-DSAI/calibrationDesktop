@@ -35,6 +35,7 @@ import {
   COUNTRIES,
   DEFAULT_FORM_STATE,
   MISSMAT,
+  sampleFormState,
   validateForm,
 } from "@/forms/new-job-schema";
 import type { FormState, Mode } from "@/forms/new-job-schema";
@@ -50,6 +51,7 @@ import { Button } from "@/components/ui/Button";
 import { FileDropZone } from "@/components/FileDropZone";
 import type { SelectedFile } from "@/components/FileDropZone";
 import { CsvErrorBanner } from "@/components/CsvErrorBanner";
+import { SampleLoadRow } from "@/components/SampleLoadRow";
 
 import { useAppStore } from "@/store";
 import { startJob } from "@/lib/job-api";
@@ -198,6 +200,20 @@ export default function NewJobView(): JSX.Element {
             </div>
           )
           : null}
+
+        {/* Phase 3 plan 03-01 - UI-08 sample loader (D-06, D-19). Three
+            buttons above the form; clicking populates FormState with the
+            bundled CSV + sane defaults. Run uses the existing pipeline. */}
+        <SampleLoadRow
+          disabled={submitting}
+          onSampleSelected={({ algorithm, absolutePath, fileName }) => {
+            setSubmitError(null);
+            setState(sampleFormState(algorithm, absolutePath, fileName));
+          }}
+          onError={(msg) => {
+            setSubmitError(msg);
+          }}
+        />
 
         {/* Group 0 — Mode (B-4) */}
         <div className="mt-6">

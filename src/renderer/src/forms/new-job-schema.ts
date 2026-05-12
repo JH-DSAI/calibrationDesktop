@@ -233,3 +233,41 @@ export function validateForm(state: FormState): ValidationResult {
 
   return { valid: true, errors: {}, jobJson };
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3 plan 03-01 - UI-08 sample-load helper (D-06, D-19).
+// ---------------------------------------------------------------------------
+
+/**
+ * Build a FormState pre-filled for the bundled sample CSV for the chosen
+ * algorithm. Per D-06 defaults: algorithm matches button, age_group="neonate",
+ * country="Mozambique", missmat_type="prior", nMCMC=2000, nBurn=1000, nThin=1,
+ * mode="single".
+ *
+ * `validateForm(sampleFormState(algo, path, name)).valid === true` - there is
+ * no field the user needs to touch before Run. The Run path is byte-identical
+ * to the Browse path (csvIdColumn=null - worker preflights the bundled CSV's
+ * "ID" column with the default conventional name).
+ */
+export function sampleFormState(
+  algorithm: Algorithm,
+  absolutePath: string,
+  fileName: string,
+): FormState {
+  return {
+    ...DEFAULT_FORM_STATE,
+    mode: "single",
+    algorithm,
+    age_group: "neonate",
+    country: "Mozambique",
+    missmat_type: "prior",
+    nMCMC: 2000,
+    nBurn: 1000,
+    nThin: 1,
+    csvFilename: fileName,
+    csvFilePath: absolutePath,
+    csvRowErrors: [],
+    csvIdColumn: null,
+    csvCauseColumn: null,
+  };
+}
