@@ -41,6 +41,38 @@ type CopyFileResult = { ok: true } | { ok: false; error: string };
 
 type ExportZipResult = { ok: true } | { ok: false; error: string };
 
+// Phase 3 plan 03-01 — UI-08 sample loader + PKG-03 Stan probe + About pane.
+type SampleAlgorithm = "eava" | "insilicova" | "interva";
+
+type ResolveSamplePathResult =
+  | { ok: true; absolutePath: string; sizeBytes: number }
+  | { ok: false; error: string };
+
+type ProbeStanModelsResult =
+  | { ok: true; dev_skipped?: true }
+  | { ok: false; error: string };
+
+interface DiagnosticsPayload {
+  appVersion: string;
+  commitSha: string | null;
+  buildTimestamp: string | null;
+  platform: string;
+  electronVersion: string | null;
+  rscriptPath: string | null;
+  rVersion: string | null;
+  javaHome: string | null;
+  vacalibrationVersion: string | null;
+  stanModels: Array<{
+    file: string;
+    sizeBytes: number | null;
+    mtime: string | null;
+  }>;
+}
+
+type GetDiagnosticsResult =
+  | { ok: true; diagnostics: DiagnosticsPayload }
+  | { ok: false; error: string };
+
 interface ShowOpenDialogOptions {
   defaultPath?: string;
   filters?: { name: string; extensions: string[] }[];
@@ -152,6 +184,69 @@ const api = {
         src,
         dest,
       })) as CopyFileResult;
+    },
+
+    /**
+     * Phase 3 plan 03-01 — resolve the bundled sample CSV path for the
+     * given algorithm. Used by SampleLoadRow to populate the New-job form
+     * without changing the Run path.
+     */
+    async resolveSamplePath(
+      algorithm: SampleAlgorithm,
+    ): Promise<ResolveSamplePathResult> {
+      try {
+        const res = (await ipcRenderer.invoke(IPC.shellResolveSamplePath, {
+          algorithm,
+        })) as ResolveSamplePathResult;
+        return res;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/No handler registered/i.test(msg)) {
+          return { ok: false, error: "Sample path handler not available" };
+        }
+        return { ok: false, error: msg };
+      }
+    },
+
+    /**
+     * Phase 3 plan 03-01 (PKG-03, D-13) — verify the bundled pre-compiled
+     * Stan .rds files load. App.tsx runs this after the Rscript probe; on
+     * failure the ErrorScreen surfaces the frozen DESIGN.md §5 wording.
+     */
+    async probeStanModels(): Promise<ProbeStanModelsResult> {
+      try {
+        const res = (await ipcRenderer.invoke(
+          IPC.shellProbeStanModels,
+        )) as ProbeStanModelsResult;
+        return res;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/No handler registered/i.test(msg)) {
+          return { ok: false, error: "Stan probe handler not available" };
+        }
+        return { ok: false, error: msg };
+      }
+    },
+
+    /**
+     * Phase 3 plan 03-01 — fetch the About-dialog diagnostics payload
+     * (app version, commit, R/JRE/vacalibration versions, Stan model
+     * file sizes). In packaged mode commit + buildTimestamp come from
+     * build/build-info.json; env vars override in dev.
+     */
+    async getDiagnostics(): Promise<GetDiagnosticsResult> {
+      try {
+        const res = (await ipcRenderer.invoke(
+          IPC.shellGetDiagnostics,
+        )) as GetDiagnosticsResult;
+        return res;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/No handler registered/i.test(msg)) {
+          return { ok: false, error: "Diagnostics handler not available" };
+        }
+        return { ok: false, error: msg };
+      }
     },
   },
 

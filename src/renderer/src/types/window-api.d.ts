@@ -33,6 +33,38 @@ export type CopyFileResult = { ok: true } | { ok: false; error: string };
 
 export type ExportZipResult = { ok: true } | { ok: false; error: string };
 
+// Phase 3 plan 03-01 — UI-08 sample loader + PKG-03 Stan probe + About pane.
+export type SampleAlgorithm = "eava" | "insilicova" | "interva";
+
+export type ResolveSamplePathResult =
+  | { ok: true; absolutePath: string; sizeBytes: number }
+  | { ok: false; error: string };
+
+export type ProbeStanModelsResult =
+  | { ok: true; dev_skipped?: true }
+  | { ok: false; error: string };
+
+export interface DiagnosticsPayload {
+  appVersion: string;
+  commitSha: string | null;
+  buildTimestamp: string | null;
+  platform: string;
+  electronVersion: string | null;
+  rscriptPath: string | null;
+  rVersion: string | null;
+  javaHome: string | null;
+  vacalibrationVersion: string | null;
+  stanModels: Array<{
+    file: string;
+    sizeBytes: number | null;
+    mtime: string | null;
+  }>;
+}
+
+export type GetDiagnosticsResult =
+  | { ok: true; diagnostics: DiagnosticsPayload }
+  | { ok: false; error: string };
+
 export interface ShowOpenDialogOptions {
   defaultPath?: string;
   filters?: { name: string; extensions: string[] }[];
@@ -76,6 +108,11 @@ export interface ShellApi {
   ): Promise<{ canceled: boolean; filePath?: string }>;
   exportJobZip(jobId: string, savePath: string): Promise<ExportZipResult>;
   copyFile(src: string, dest: string): Promise<CopyFileResult>;
+  resolveSamplePath(
+    algorithm: SampleAlgorithm,
+  ): Promise<ResolveSamplePathResult>;
+  probeStanModels(): Promise<ProbeStanModelsResult>;
+  getDiagnostics(): Promise<GetDiagnosticsResult>;
 }
 
 export interface JobApi {

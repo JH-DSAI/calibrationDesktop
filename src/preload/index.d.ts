@@ -36,6 +36,38 @@ export type CopyFileResult = { ok: true } | { ok: false; error: string };
 
 export type ExportZipResult = { ok: true } | { ok: false; error: string };
 
+// Phase 3 plan 03-01 — UI-08 sample loader + PKG-03 Stan probe + About pane.
+export type SampleAlgorithm = "eava" | "insilicova" | "interva";
+
+export type ResolveSamplePathResult =
+  | { ok: true; absolutePath: string; sizeBytes: number }
+  | { ok: false; error: string };
+
+export type ProbeStanModelsResult =
+  | { ok: true; dev_skipped?: true }
+  | { ok: false; error: string };
+
+export interface DiagnosticsPayload {
+  appVersion: string;
+  commitSha: string | null;
+  buildTimestamp: string | null;
+  platform: string;
+  electronVersion: string | null;
+  rscriptPath: string | null;
+  rVersion: string | null;
+  javaHome: string | null;
+  vacalibrationVersion: string | null;
+  stanModels: Array<{
+    file: string;
+    sizeBytes: number | null;
+    mtime: string | null;
+  }>;
+}
+
+export type GetDiagnosticsResult =
+  | { ok: true; diagnostics: DiagnosticsPayload }
+  | { ok: false; error: string };
+
 export interface ShowOpenDialogOptions {
   defaultPath?: string;
   filters?: { name: string; extensions: string[] }[];
@@ -87,6 +119,14 @@ export interface ShellApi {
   exportJobZip(jobId: string, savePath: string): Promise<ExportZipResult>;
   /** Copy a file from src to dest (absolute paths). */
   copyFile(src: string, dest: string): Promise<CopyFileResult>;
+  /** Phase 3 plan 03-01 — resolve the bundled sample CSV path (UI-08, D-19). */
+  resolveSamplePath(
+    algorithm: SampleAlgorithm,
+  ): Promise<ResolveSamplePathResult>;
+  /** Phase 3 plan 03-01 — verify bundled Stan .rds files load (PKG-03, D-13). */
+  probeStanModels(): Promise<ProbeStanModelsResult>;
+  /** Phase 3 plan 03-01 — fetch About-dialog diagnostics payload. */
+  getDiagnostics(): Promise<GetDiagnosticsResult>;
 }
 
 export interface JobApi {

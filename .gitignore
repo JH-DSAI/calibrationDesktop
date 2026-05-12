@@ -6,7 +6,9 @@
 
 node_modules/
 dist/
-build/
+build/*
+!build/probe-stan.R
+!build/.gitkeep
 out/
 tests/main/_build/
 tests/renderer/_build/

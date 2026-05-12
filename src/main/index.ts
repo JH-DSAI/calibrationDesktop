@@ -16,6 +16,8 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
+import { spawnSync } from "node:child_process";
 import { mainLogger } from "./logging";
 import { IPC } from "../shared/ipc-channels";
 import { resolveRscriptPath } from "./jobs/rscript";
@@ -45,6 +47,89 @@ function resolveJobsRootPath(raw: unknown): string | null {
   if (resolved === root) return resolved;
   if (resolved.startsWith(root + path.sep)) return resolved;
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 plan 03-01 — UI-08 sample loader + PKG-03 Stan probe + About pane.
+// ---------------------------------------------------------------------------
+
+/** D-19 — allowed sample algorithm tokens (literal three-element list). */
+const SAMPLE_ALGORITHMS = ["eava", "insilicova", "interva"] as const;
+type SampleAlgorithm = (typeof SAMPLE_ALGORITHMS)[number];
+
+/** Resolve the absolute path to a bundled sample CSV. */
+function resolveSampleCsvPath(algorithm: SampleAlgorithm): string {
+  if (app.isPackaged) {
+    return path.join(
+      process.resourcesPath,
+      "samples",
+      `sample_${algorithm}_neonate.csv`,
+    );
+  }
+  // Dev — relative to out/main/index.js, two levels up reaches the repo root.
+  return path.resolve(
+    __dirname,
+    "..",
+    "..",
+    "resources",
+    "samples",
+    `sample_${algorithm}_neonate.csv`,
+  );
+}
+
+/** Resolve the absolute path to the build/probe-stan.R helper script. */
+function resolveProbeStanScriptPath(): string {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "build", "probe-stan.R");
+  }
+  return path.resolve(__dirname, "..", "..", "build", "probe-stan.R");
+}
+
+/** Resolve the absolute paths to the two bundled Stan .rds files. */
+function resolveStanRdsPaths(): { seqcalib: string; seqcalibMmat: string } {
+  const base = app.isPackaged
+    ? path.join(
+        process.resourcesPath,
+        "r",
+        "library",
+        "vacalibration",
+        "stan",
+      )
+    : path.resolve(
+        __dirname,
+        "..",
+        "..",
+        "resources",
+        "r",
+        "library",
+        "vacalibration",
+        "stan",
+      );
+  return {
+    seqcalib: path.join(base, "seqcalib.rds"),
+    seqcalibMmat: path.join(base, "seqcalib_mmat.rds"),
+  };
+}
+
+/**
+ * Read build/build-info.json (emitted by Plan 06's orchestrator before
+ * electron-builder runs). Returns null on any failure; the caller falls back
+ * to env vars or null values.
+ */
+function readBuildInfo(): { commit?: string; buildTimestamp?: string } | null {
+  const buildInfoPath = app.isPackaged
+    ? path.join(process.resourcesPath, "build", "build-info.json")
+    : path.resolve(__dirname, "..", "..", "build", "build-info.json");
+  try {
+    const raw = fsSync.readFileSync(buildInfoPath, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === "object") {
+      return parsed as { commit?: string; buildTimestamp?: string };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -141,6 +226,227 @@ app.whenReady().then(() => {
       mainLogger.warn("rscript-probe-failed", { message });
       return { ok: false as const, error: message };
     }
+  });
+
+  // shell:resolve-sample-path (Phase 3 plan 03-01, UI-08, D-19) — resolves
+  // the absolute path to a bundled sample CSV. Renderer's SampleLoadRow
+  // calls this and uses the returned path as if it were a Browse-selected
+  // file (byte-identical Run path).
+  // T-03-01-01 / T-03-01-04: defense-in-depth against renderer-side spoofing.
+  ipcMain.handle(
+    IPC.shellResolveSamplePath,
+    async (_e, payload: { algorithm?: unknown } | null | undefined) => {
+      const algoRaw = payload?.algorithm;
+      const algorithm = SAMPLE_ALGORITHMS.find((a) => a === algoRaw) as
+        | SampleAlgorithm
+        | undefined;
+      if (!algorithm) {
+        mainLogger.warn("sample-path-rejected", { reason: "unknown algorithm" });
+        return { ok: false as const, error: "Unknown sample algorithm." };
+      }
+      const absolutePath = resolveSampleCsvPath(algorithm);
+      try {
+        const st = await fs.stat(absolutePath);
+        // JOB-07 safe: algorithm token is from a three-element allow-list;
+        // the resolved path is project-static (not user-CSV-derived).
+        mainLogger.info("sample-path-resolved", { algorithm });
+        return {
+          ok: true as const,
+          absolutePath,
+          sizeBytes: st.size,
+        };
+      } catch {
+        return {
+          ok: false as const,
+          error: `Sample CSV not found at ${absolutePath}.`,
+        };
+      }
+    },
+  );
+
+  // shell:probe-stan-models (Phase 3 plan 03-01, PKG-03, D-13) — verifies
+  // the two bundled pre-compiled Stan .rds files load with readRDS() via the
+  // build/probe-stan.R helper. On failure the renderer surfaces the frozen
+  // DESIGN.md §5 wording (verbatim from worker/pipeline/cli.R line 21).
+  ipcMain.handle(IPC.shellProbeStanModels, () => {
+    const { seqcalib, seqcalibMmat } = resolveStanRdsPaths();
+    const seqcalibExists = fsSync.existsSync(seqcalib);
+    const seqcalibMmatExists = fsSync.existsSync(seqcalibMmat);
+
+    // Dev fallback (T-03-01-07): when both files are missing AND we're not
+    // in a packaged build, treat this as dev-skipped so `npm run dev` on
+    // Mac without bundled .rds still renders the shell. Plan 05 ships the
+    // files; until then the App.tsx Stan probe is a no-op in dev.
+    if (!seqcalibExists && !seqcalibMmatExists && !app.isPackaged) {
+      mainLogger.info("stan-probe-dev-skipped");
+      return { ok: true as const, dev_skipped: true as const };
+    }
+
+    // Packaged mode (or dev with at least one .rds present): we MUST verify
+    // by spawning Rscript with the probe-stan.R helper. Any failure surfaces
+    // the verbatim DESIGN.md §5 stan_load_failure message.
+    let rscriptPath: string;
+    try {
+      rscriptPath = resolveRscriptPath();
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      mainLogger.warn("stan-probe-rscript-unavailable", { message }); // JOB-07
+      return {
+        ok: false as const,
+        error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
+      };
+    }
+
+    const probeScript = resolveProbeStanScriptPath();
+    if (!fsSync.existsSync(probeScript)) {
+      mainLogger.warn("stan-probe-script-missing"); // JOB-07
+      return {
+        ok: false as const,
+        error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
+      };
+    }
+
+    // T-03-01-03: spawnSync with a 15 s timeout — protects against an R
+    // process that hangs deserialising a corrupt .rds.
+    const result = spawnSync(
+      rscriptPath,
+      [probeScript, seqcalib, seqcalibMmat],
+      { encoding: "utf8", timeout: 15000 },
+    );
+
+    if (result.status === 0 && (result.stdout ?? "").includes("OK")) {
+      mainLogger.info("stan-probe-ok");
+      return { ok: true as const };
+    }
+
+    // JOB-07: log only a truncated stderr tail (first 256 chars) — never
+    // the full subprocess output. Stan .rds binaries are not user-CSV data,
+    // but defense-in-depth keeps the log surface tight.
+    const stderrTail = String(result.stderr ?? "").slice(0, 256); // JOB-07
+    mainLogger.warn("stan-probe-failed", {
+      exitCode: result.status,
+      stderrTail, // JOB-07 — stripped to 256 chars
+    });
+    return {
+      ok: false as const,
+      error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
+    };
+  });
+
+  // shell:get-diagnostics (Phase 3 plan 03-01) — returns the diagnostics
+  // payload the About dialog renders. Reads build/build-info.json as the
+  // canonical commit+timestamp source in packaged mode (env vars are a
+  // dev-convenience override only — they do NOT persist into the packaged
+  // binary at user runtime).
+  ipcMain.handle(IPC.shellGetDiagnostics, () => {
+    const appVersion = app.getVersion();
+
+    // commitSha + buildTimestamp resolution order:
+    //   1. process.env.VACAL_* (dev convenience override)
+    //   2. build/build-info.json (packaged source of truth)
+    //   3. null
+    const buildInfo = readBuildInfo();
+    const envCommit = process.env.VACAL_COMMIT_SHA;
+    const envTimestamp = process.env.VACAL_BUILD_TIMESTAMP;
+    const commitSha: string | null =
+      (typeof envCommit === "string" && envCommit.length > 0)
+        ? envCommit
+        : (typeof buildInfo?.commit === "string" && buildInfo.commit.length > 0
+          ? buildInfo.commit
+          : null);
+    const buildTimestamp: string | null =
+      (typeof envTimestamp === "string" && envTimestamp.length > 0)
+        ? envTimestamp
+        : (typeof buildInfo?.buildTimestamp === "string"
+          && buildInfo.buildTimestamp.length > 0
+          ? buildInfo.buildTimestamp
+          : null);
+
+    // Rscript path + R version (best-effort; null on any failure).
+    let rscriptPath: string | null = null;
+    let rVersion: string | null = null;
+    try {
+      rscriptPath = resolveRscriptPath();
+    } catch {
+      rscriptPath = null;
+    }
+    if (rscriptPath !== null) {
+      try {
+        const v = spawnSync(rscriptPath, ["--version"], {
+          encoding: "utf8",
+          timeout: 3000,
+        });
+        // R prints --version output to stderr historically; some builds use stdout.
+        const combined = `${v.stderr ?? ""}\n${v.stdout ?? ""}`;
+        const line = combined
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .find((s) => /version/i.test(s) && s.length > 0);
+        rVersion = line && line.length > 0 ? line : null;
+      } catch {
+        rVersion = null;
+      }
+    }
+
+    // vacalibration version (best-effort).
+    let vacalibrationVersion: string | null = null;
+    if (rscriptPath !== null) {
+      try {
+        const v = spawnSync(
+          rscriptPath,
+          ["-e", "cat(as.character(packageVersion('vacalibration')))"],
+          { encoding: "utf8", timeout: 5000 },
+        );
+        if (v.status === 0) {
+          const out = String(v.stdout ?? "").trim();
+          vacalibrationVersion = out.length > 0 ? out : null;
+        }
+      } catch {
+        vacalibrationVersion = null;
+      }
+    }
+
+    // Stan model file sizes + mtimes.
+    const { seqcalib, seqcalibMmat } = resolveStanRdsPaths();
+    function statRds(p: string): {
+      file: string;
+      sizeBytes: number | null;
+      mtime: string | null;
+    } {
+      const base = path.basename(p);
+      try {
+        const st = fsSync.statSync(p);
+        return {
+          file: base,
+          sizeBytes: st.size,
+          mtime: st.mtime.toISOString(),
+        };
+      } catch {
+        return { file: base, sizeBytes: null, mtime: null };
+      }
+    }
+
+    const diagnostics = {
+      appVersion,
+      commitSha,
+      buildTimestamp,
+      platform: process.platform,
+      electronVersion: process.versions.electron ?? null,
+      rscriptPath,
+      rVersion,
+      javaHome: process.env.JAVA_HOME ?? null,
+      vacalibrationVersion,
+      stanModels: [statRds(seqcalib), statRds(seqcalibMmat)],
+    };
+
+    // JOB-07: log only whitelisted static keys — never the rscriptPath,
+    // javaHome, or any version string value (defense-in-depth).
+    mainLogger.info("diagnostics-served", {
+      appVersion,
+      hasCommit: commitSha !== null,
+    });
+
+    return { ok: true as const, diagnostics };
   });
 
   // shell:show-open-dialog (B-3 backfill) — renderer's FileDropZone calls

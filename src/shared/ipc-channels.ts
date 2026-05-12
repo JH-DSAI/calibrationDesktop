@@ -16,6 +16,18 @@
  *
  * Plans 02-03 (main IPC handlers) and the view plans import from here so channel names
  * stay byte-identical across the bridge. Adding a channel? Update this file ONLY.
+ *
+ * Phase 3 plan 03-01 adds three shell channels for UI-08 + PKG-03:
+ *   - `shell:resolve-sample-path` — request/response. Resolves the absolute path
+ *     to a bundled sample CSV for the chosen algorithm (eava/insilicova/interva).
+ *   - `shell:probe-stan-models`   — request/response. Verifies the bundled
+ *     pre-compiled Stan .rds files load with `readRDS()` via the
+ *     `build/probe-stan.R` helper. On failure surfaces the frozen DESIGN.md §5
+ *     "stan_load_failure" wording.
+ *   - `shell:get-diagnostics`     — request/response. Returns app/R/JRE/
+ *     vacalibration/Stan-model diagnostics for the About dialog. Reads
+ *     `build/build-info.json` as the canonical commit+timestamp source in
+ *     packaged mode (env vars are a dev-convenience override).
  */
 export const IPC = {
   jobStart: "job:start",
@@ -34,6 +46,10 @@ export const IPC = {
   shellShowSaveDialog: "shell:show-save-dialog",
   shellExportZip: "shell:export-zip",
   shellCopyFile: "shell:copy-file",
+  // Phase 3 plan 03-01 — UI-08 sample loader + PKG-03 Stan probe + About pane.
+  shellResolveSamplePath: "shell:resolve-sample-path",
+  shellProbeStanModels: "shell:probe-stan-models",
+  shellGetDiagnostics: "shell:get-diagnostics",
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
