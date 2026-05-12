@@ -158,12 +158,14 @@ export function AboutDialog({ open, onClose }: AboutDialogProps): JSX.Element {
     >
       <Dialog.Portal>
         <Dialog.Overlay asChild>
+          {/* WR-02: do NOT set inline style.opacity — it pins the initial
+              render at 0.5 and breaks framer-motion's fade-in. The
+              `animate={{ opacity: 0.5 }}` prop drives the final value. */}
           <motion.div
             initial={backdropAnim.initial}
             animate={backdropAnim.animate}
             transition={backdropAnim.transition}
             className="fixed inset-0 z-50 bg-gray-900"
-            style={{ opacity: 0.5 }}
           />
         </Dialog.Overlay>
         <Dialog.Content asChild>
