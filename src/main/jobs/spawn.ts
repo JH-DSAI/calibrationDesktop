@@ -79,6 +79,53 @@ function resolveWorkerScript(): string {
 }
 
 /**
+ * Compose the env block for the worker subprocess.
+ *
+ * Phase 3 plan 03-02 (D-07, D-12):
+ *   - In packaged mode (app.isPackaged === true):
+ *     * JAVA_HOME ← <resourcesPath>/runtime/jdk-17-jre  (bundled Microsoft
+ *       OpenJDK 17 LTS JRE; required by rJava for InSilicoVA → openVA).
+ *     * R_LIBS_USER ← <resourcesPath>/r/library          (bundled pinned
+ *       library: vacalibration + rstan + StanHeaders + jsonlite + readr).
+ *     * R_LIBS_SITE ← ""                                 (explicit clear so
+ *       the worker never sees the user's machine site library; T-03-02-03
+ *       information-disclosure mitigation in the threat model).
+ *     * PATH gets a defense-in-depth prefix of <resourcesPath>/r/bin/x64 so
+ *       any future nested Rscript invocations also resolve to the bundled
+ *       binary.
+ *   - In dev mode (app.isPackaged === false): process.env passes through
+ *     unchanged — the macOS dev workflow (Homebrew R, user-installed
+ *     packages, user-set JAVA_HOME) keeps working with zero regression.
+ */
+function buildWorkerEnv(): NodeJS.ProcessEnv {
+  if (!app.isPackaged) {
+    return { ...process.env };
+  }
+  const bundledJre = path.join(
+    process.resourcesPath,
+    "runtime",
+    "jdk-17-jre",
+  );
+  const bundledLib = path.join(process.resourcesPath, "r", "library");
+  const bundledRBin = path.join(process.resourcesPath, "r", "bin", "x64");
+  // Defense-in-depth PATH prefix for any future nested Rscript invocations
+  // (current Phase 1 worker does not shell out to additional Rscripts; this
+  // costs nothing and forecloses a silent-fallback surface).
+  const existingPath = process.env.PATH ?? "";
+  const pathSep = process.platform === "win32" ? ";" : ":";
+  const newPath = existingPath.length > 0
+    ? `${bundledRBin}${pathSep}${existingPath}`
+    : bundledRBin;
+  return {
+    ...process.env,
+    JAVA_HOME: bundledJre,
+    R_LIBS_USER: bundledLib,
+    R_LIBS_SITE: "",
+    PATH: newPath,
+  };
+}
+
+/**
  * Spawns `Rscript worker/run_job.R --job <jobDir>/job.json --out <jobDir>`.
  *
  * Returns the ChildProcess so callers (manager.ts) can track liveness and
@@ -105,9 +152,11 @@ export function spawnWorker(
 
   // T-03-01 — explicit array form, NO shell, NO interpolation. cwd is the
   // worker script's parent so any `source(file.path(...))` resolves cleanly.
+  // Env: dev passes process.env through; packaged mode injects JAVA_HOME +
+  // R_LIBS_USER and clears R_LIBS_SITE (Phase 3 plan 03-02, D-07 / D-12).
   const child = spawn(rscriptPath, args, {
     cwd: path.dirname(workerScript),
-    env: { ...process.env },
+    env: buildWorkerEnv(),
     stdio: ["ignore", "pipe", "pipe"],
   });
 

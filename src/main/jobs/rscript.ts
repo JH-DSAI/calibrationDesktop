@@ -1,22 +1,35 @@
+// Phase 3 plan 03-02: prepend a packaged-mode branch that resolves Rscript.exe
+// from process.resourcesPath/r/bin/x64/. Dev behaviour (D-14 chain) is preserved
+// below.
 /**
  * Rscript executable resolver (D-14, W-6).
  *
- * Resolution order on macOS dev:
+ * Resolution order:
+ *   0. (Phase 3) packaged-mode branch — when app.isPackaged is true, returns
+ *      path.join(process.resourcesPath, "r", "bin", "x64", "Rscript.exe") if
+ *      that file exists. Throws the frozen "Rscript not found in bundled R
+ *      runtime" message if the file is missing (D-07 / D-12).
  *   1. process.env.VACAL_RSCRIPT (explicit override)
  *   2. /opt/homebrew/bin/Rscript  (Apple Silicon Homebrew default)
  *   3. /usr/local/bin/Rscript     (Intel Homebrew / manual install default)
  *   4. `command -v Rscript` on PATH
  *   5. throw — frozen English error message.
  *
- * On Windows (Phase 3) the bundled R runtime ships at a known path; this
- * function will be extended there. For Phase 2 the Windows branch is not
- * exercised — macOS-dev only.
+ * The packaged-mode branch uses a lazy `require("electron")` so the resolver
+ * remains importable from the unit-test harness (which compiles this file
+ * with tsc and requires the CJS output from a non-Electron Node process).
+ * When the require throws, getElectronApp() returns null and the branch is
+ * skipped — dev behaviour is byte-identical.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const FROZEN_NOT_FOUND_MESSAGE =
   "Rscript not found. Install R or set VACAL_RSCRIPT to your Rscript executable.";
+
+const FROZEN_BUNDLED_NOT_FOUND_MESSAGE =
+  "Rscript not found in bundled R runtime";
 
 function isExistingFile(p: string): boolean {
   try {
@@ -28,6 +41,57 @@ function isExistingFile(p: string): boolean {
 }
 
 /**
+ * Lazy-load the Electron `app` object. Returns null if the electron module
+ * is not loadable in the current process (e.g., unit tests that compile
+ * this file with tsc and require it from a plain Node process). Mirrors the
+ * pattern used in src/main/index.ts for safe-loading optional Electron APIs.
+ */
+function getElectronApp(): { isPackaged: boolean } | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const electron = require("electron");
+    return electron?.app ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * D-12 packaged-mode Rscript resolution.
+ *
+ * Returns the bundled Rscript.exe path when running inside an Electron
+ * packaged binary, or null when running in dev. The caller (resolveRscriptPath)
+ * runs this BEFORE the D-14 dev chain so the bundled binary always wins in
+ * packaged mode, even if a user has VACAL_RSCRIPT exported by accident.
+ *
+ * Throws the frozen "Rscript not found in bundled R runtime" message if
+ * app.isPackaged is true but the bundled Rscript is missing from
+ * process.resourcesPath — surfaces a clear, actionable error instead of
+ * falling through to the dev chain (which would then return a user-system
+ * R, silently breaking the offline-only contract).
+ */
+function packagedRscriptPath(): string | null {
+  const a = getElectronApp();
+  if (!a || !a.isPackaged) {
+    return null;
+  }
+  // process.resourcesPath is an Electron runtime augmentation, not declared on
+  // @types/node's Process. We resolve it via the typed-process indirection so
+  // the unit-test harness (which compiles this file with `--types node` only)
+  // also compiles cleanly. At runtime under Electron the property is always
+  // a string; under non-Electron Node (test harness) we never reach this line
+  // because getElectronApp() returned null above.
+  const resourcesPath = (process as NodeJS.Process & {
+    resourcesPath: string;
+  }).resourcesPath;
+  const p = path.join(resourcesPath, "r", "bin", "x64", "Rscript.exe");
+  if (!isExistingFile(p)) {
+    throw new Error(FROZEN_BUNDLED_NOT_FOUND_MESSAGE);
+  }
+  return p;
+}
+
+/**
  * Returns the absolute path to an Rscript executable, or throws Error with
  * a frozen English message if none can be located.
  *
@@ -36,6 +100,14 @@ function isExistingFile(p: string): boolean {
 export function resolveRscriptPath(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
+  // 0. Phase 3 packaged-mode branch — bundled R runtime wins before any user
+  //    env / Homebrew lookup. In dev (app.isPackaged === false OR electron
+  //    module unavailable) this returns null and the D-14 chain runs.
+  const packaged = packagedRscriptPath();
+  if (packaged !== null) {
+    return packaged;
+  }
+
   // 1. Explicit override
   const override = env.VACAL_RSCRIPT;
   if (typeof override === "string" && override.length > 0) {
