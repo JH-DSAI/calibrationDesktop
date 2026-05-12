@@ -111,21 +111,40 @@ build_result_object <- function(pipeline_result) {
   calibrated_ci_upper <- as.list(round(result$pcalib_postsumm[algo, "upcredI", ], 4))
 
   # ------------------------------------------------------------------
-  # Misclassification matrix (DESIGN.md §9: MUST be row-normalised)
-  # vacalibration v2.2 returns the matrix as Dirichlet alphas in
-  # result$Mmat_input (the package's bundled estimate for the requested
-  # (algorithm, age_group, country) triple). Earlier drafts of this file
-  # looked for Mmat.asDirich / Mmat.fixed — those fields do NOT exist in
-  # the actual vacalibration result; the real fields are Mmat_input,
-  # Mmat_study, Mmat_tomodel. We use Mmat_input as the canonical export.
+  # Misclassification matrix (DESIGN.md §9: MUST be row-normalised).
+  #
+  # vacalibration field-name compatibility:
+  #   - v2.2 (calib-win01):  result$Mmat_input / result$Mmat_study (3D)
+  #   - v2.0 (some Mac dev): result$Mmat.asDirich_input / result$Mmat.asDirich (3D)
+  #
+  # Both versions return a 3D array shaped [algo, cause_in, cause_out].
+  # For Phase 1 single-algorithm runs the first dim is always 1 and may
+  # have NULL dimnames (v2.0 behaviour); we slice it to 2D so the
+  # downstream 2D path produces the same exported shape regardless of
+  # which package version is installed. The translation is one-to-one;
+  # values are unchanged.
   # ------------------------------------------------------------------
-  mmat_raw <- if (!is.null(result$Mmat_input)) {
-    normalize_mmat(result$Mmat_input)
+  mmat_source <- if (!is.null(result$Mmat_input)) {
+    result$Mmat_input
+  } else if (!is.null(result[["Mmat.asDirich_input"]])) {
+    result[["Mmat.asDirich_input"]]
   } else if (!is.null(result$Mmat_study)) {
-    normalize_mmat(result$Mmat_study)
+    result$Mmat_study
+  } else if (!is.null(result[["Mmat.asDirich"]])) {
+    result[["Mmat.asDirich"]]
   } else {
     NULL
   }
+  # Single-algorithm collapse: 3D [1, c, c] with possibly NULL algo dimname → 2D [c, c].
+  if (!is.null(mmat_source) && length(dim(mmat_source)) == 3 && dim(mmat_source)[1] == 1) {
+    sliced <- mmat_source[1, , , drop = TRUE]
+    sliced_dn <- dimnames(mmat_source)
+    if (!is.null(sliced_dn) && length(sliced_dn) >= 3) {
+      dimnames(sliced) <- list(sliced_dn[[2]], sliced_dn[[3]])
+    }
+    mmat_source <- sliced
+  }
+  mmat_raw <- if (!is.null(mmat_source)) normalize_mmat(mmat_source) else NULL
 
   # For Phase 1 single-algorithm: mmat_raw is 2D [CHAMPS_cause, VA_cause].
   # Build the per-algo entry (mirror reference vacalibration.R lines 218-226).

@@ -111,19 +111,42 @@ run_single_algorithm_calibration <- function(job, csv_df, emitter) {
   va_list <- list()
   va_list[[job$params$algorithm]] <- cm$broad_matrix
 
+  # ---------------------------------------------------------------------
+  # vacalibration API compatibility shim.
+  #
+  # - v2.2 (calib-win01, primary target): accepts `missmat_type = "prior"|"fixed"`
+  # - v2.0 (some Mac dev installs):       accepts `calibmodel.type = "Mmatprior"|"Mmatfixed"`
+  #
+  # Detect the installed signature at runtime and build the argument list
+  # dynamically. Translation is one-to-one and deterministic — no behavior
+  # change between versions. The frozen job-level field stays `missmat_type`.
+  # ---------------------------------------------------------------------
+  vacalib_args <- list(
+    va_data   = va_list,
+    age_group = job$params$age_group,
+    country   = job$params$country,
+    ensemble  = FALSE,
+    nMCMC     = job$params$nMCMC,
+    nBurn     = job$params$nBurn,
+    nThin     = job$params$nThin,
+    verbose   = TRUE
+  )
+  vacalib_formals <- names(formals(vacalibration::vacalibration))
+  if ("missmat_type" %in% vacalib_formals) {
+    vacalib_args$missmat_type <- job$params$missmat_type
+  } else if ("calibmodel.type" %in% vacalib_formals) {
+    vacalib_args$calibmodel.type <- if (job$params$missmat_type == "fixed") "Mmatfixed" else "Mmatprior"
+  } else {
+    stop(paste0(
+      "Unsupported vacalibration API: signature exposes neither 'missmat_type' nor 'calibmodel.type'. ",
+      "Installed version: ", as.character(packageVersion("vacalibration")), ". ",
+      "Expected v2.0 or v2.2."
+    ))
+  }
+
   result <- with_mcmc_progress_capture(
     emitter = emitter,
-    expr    = vacalibration::vacalibration(
-      va_data      = va_list,
-      age_group    = job$params$age_group,
-      country      = job$params$country,
-      missmat_type = job$params$missmat_type,
-      ensemble     = FALSE,         # Phase 1 single-algorithm only; ensemble is Phase 4
-      nMCMC        = job$params$nMCMC,
-      nBurn        = job$params$nBurn,
-      nThin        = job$params$nThin,
-      verbose      = TRUE
-    ),
+    expr    = do.call(vacalibration::vacalibration, vacalib_args),
     nMCMC   = job$params$nMCMC
   )
 
