@@ -165,7 +165,7 @@ Plans:
 - [x] 03-06-PLAN.md — End-to-end orchestrator scripts/build-installer.sh + preflight-vm.sh (PKG-01) ✓ 2026-05-12 (6617de8)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-07-PLAN.md — Clean Win10 VM smoke checklist scripts/smoke/phase-03-clean-vm.md (PKG-04, PKG-05)
+- [x] 03-07-PLAN.md — Clean Win10 VM smoke checklist scripts/smoke/phase-03-clean-vm.md (PKG-04, PKG-05) ✓ 2026-05-12 (2e27b5e) — checklist authored; human-verify gate OPEN (operator runs `bash scripts/build-installer.sh` then `scripts/smoke/phase-03-clean-vm.md` on a clean Win10 VM)
 
 ---
 

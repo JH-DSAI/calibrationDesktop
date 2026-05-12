@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: phase-3-in-flight
-stopped_at: Completed 03-06-PLAN.md (scripts/build-installer.sh end-to-end orchestrator + scripts/build/preflight-vm.sh — B-3 ordering fix enforced)
-last_updated: "2026-05-12T17:10:00.000Z"
+status: phase-3-awaiting-smoke-signoff
+stopped_at: Completed 03-07-PLAN.md (scripts/smoke/phase-03-clean-vm.md — 8-test clean Win10 VM checklist; human-verify gates OPEN)
+last_updated: "2026-05-12T16:16:07.000Z"
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 22
-  completed_plans: 21
-  percent: 95
+  completed_plans: 22
+  percent: 100
 ---
 
 # Project State
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ◐ In flight | 6/7 | 86% (Wave 1+2 complete: 03-01..05 + 03-06 orchestrator; Plan 07 smoke checklist remaining) |
+| 3 | Windows Installer + Offline Bundle | ◐ Awaiting smoke sign-off | 7/7 | 100% (all 7 plans executed; manual build via `scripts/build-installer.sh` + manual smoke via `scripts/smoke/phase-03-clean-vm.md` are OPEN gates) |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -82,6 +82,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 03 | 03-04 | VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed + ROADMAP W-2 size lock | 239036d | 2026-05-12 |
 | 03 | 03-05 | scripts/build/fetch-stan-rds.sh + README + .gitignore (W-5 Test-Path preflight + 1 MB size assertion + --target override) | 1eee30b | 2026-05-12 |
 | 03 | 03-06 | scripts/build-installer.sh end-to-end orchestrator (12 steps + B-3 ordering fix) + scripts/build/preflight-vm.sh (6 probes) | 6617de8 | 2026-05-12 |
+| 03 | 03-07 | scripts/smoke/phase-03-clean-vm.md (8-test clean Win10 VM smoke checklist; human-verify gate OPEN) | 2e27b5e | 2026-05-12 |
 
 ## Performance Metrics
 
@@ -96,6 +97,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 03 | 03-04 | 17m 00s | 1 | 5 |
 | 03 | 03-05 | 2m 00s | 1 | 3 |
 | 03 | 03-06 | ~7m | 1 | 4 |
+| 03 | 03-07 | ~4m | 1 | 2 |
 
 ## Decisions
 
@@ -136,12 +138,18 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 - [Phase 3]: 03-06: Preflight Probe 3 (Rtools44) is WARN-only, not fail. Plan 03's library install uses type="binary" first; Rtools only matters for source-only packages.
 - [Phase 3]: 03-06: Size sanity floor for the pulled .exe is 280 MB. ROADMAP estimates ~670 MB unpacked; a healthy compressed NSIS .exe is ~280-380 MB. Below 280 MB suggests truncated scp.
 - [Phase 3]: 03-06: Push strategy is rsync → scp -r fallback. Windows OpenSSH on calib-win01 does not bundle rsync; v1 will almost always fall through to scp. v2 may install rsync on the VM.
+- [Phase 3]: 03-07: Smoke checklist Test heading depth set to H3 (`### Test 1..8`) — matches the orchestrator's strict acceptance grep `^### Test [1-8]` (count == 8). Phase 02 e2e checklist used H2; this plan demotes to H3. Inner I-2 PDF OBSERVATION sub-block under Test 4 is at H4 so the 8-count stays exact.
+- [Phase 3]: 03-07: W-2 lock surfaced in the smoke as Test 8 — unpacked install footprint asserted at 670 MB ± 50 MB; below 600 MB or above 750 MB indicates `$UseJlink = $true` accidentally flipped or `extraResources` missed a subtree.
+- [Phase 3]: 03-07: I-2 PDF outcome demoted from BLOCKING to OBSERVATION in Test 4 — both vacalibration 2.2 real chart AND vacalibration 2.0 placeholder are acceptable for Phase 3 PASS; operator records which outcome they saw in the Sign-off block's Test 4 PDF outcome row.
+- [Phase 3]: 03-07: Pre-flight P-5 (Disable network adapter via Settings UI + Test-NetConnection 8.8.8.8 verification) is the explicit PKG-04 offline guarantee; without P-5 evidence the checklist cannot be signed off (T-03-07-02 mitigation).
+- [Phase 3]: 03-07: build-info.json cross-reference appears in Test 1 (file existence at `<install>\resources\build\build-info.json`) AND Test 6 (Build commit + Build timestamp fields in About pane via Plan 01's diagnostics handler); together they prove the extraResources packing + diagnostics handler + build orchestrator's Step 0 write are all wired correctly.
 
 ## Last Session
 
-- **Timestamp:** 2026-05-12T17:10:00Z
-- **Stopped at:** Completed 03-06-PLAN.md (scripts/build-installer.sh end-to-end orchestrator + scripts/build/preflight-vm.sh — B-3 ordering fix enforced)
+- **Timestamp:** 2026-05-12T16:16:07Z
+- **Stopped at:** Completed 03-07-PLAN.md (scripts/smoke/phase-03-clean-vm.md — 8-test clean Win10 VM checklist; human-verify gate OPEN)
 - **Resume file:** None
+- **Next gate:** Operator runs `bash scripts/build-installer.sh` on Mac dev to produce `dist/VA-Calibration-Desktop-Setup-0.1.0.exe`, then runs `scripts/smoke/phase-03-clean-vm.md` on a clean Win10 VM with network DISABLED. When the operator signs off `Status: PASS — Phase 3 ready for Phase 4 (Ensemble Mode).` at the bottom of the smoke checklist, mark PKG-03 / PKG-04 / PKG-05 / UI-08 complete and queue `/gsd-plan-phase 4` (Ensemble Mode) planning.
 
 ---
-*Last updated: 2026-05-12 after 03-06 completion (Phase 3 Wave 2 complete: 6/7 plans done; Wave 3 — 03-07 clean-VM smoke checklist — next).*
+*Last updated: 2026-05-12 after 03-07 completion (Phase 3 Wave 3 complete: all 7 plans executed; human-verify gates remain OPEN — manual build via scripts/build-installer.sh + manual smoke via scripts/smoke/phase-03-clean-vm.md).*
