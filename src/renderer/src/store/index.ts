@@ -16,6 +16,7 @@
  *    of headroom).
  */
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type {
   JobRecord,
   NdjsonEvent,
@@ -106,8 +107,10 @@ export const useTabsEnabled = (): {
   progress: boolean;
   results: boolean;
 } =>
-  useAppStore((s) => ({
-    newJob: true,
-    progress: s.currentJob !== null,
-    results: s.result !== null,
-  }));
+  useAppStore(
+    useShallow((s) => ({
+      newJob: true,
+      progress: s.currentJob !== null,
+      results: s.result !== null,
+    })),
+  );
