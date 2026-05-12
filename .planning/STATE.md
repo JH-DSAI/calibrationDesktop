@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase-3-in-flight
-stopped_at: Completed 03-05-PLAN.md (scripts/build/fetch-stan-rds.sh — scp Stan .rds from calib-win01 with W-5 Test-Path preflight)
-last_updated: "2026-05-12T15:56:51Z"
+stopped_at: Completed 03-06-PLAN.md (scripts/build-installer.sh end-to-end orchestrator + scripts/build/preflight-vm.sh — B-3 ordering fix enforced)
+last_updated: "2026-05-12T17:10:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 21
-  completed_plans: 20
+  total_plans: 22
+  completed_plans: 21
   percent: 95
 ---
 
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ◐ In flight | 5/7 | 71% (Wave 1 complete: 03-01, 03-02, 03-03, 03-04, 03-05) |
+| 3 | Windows Installer + Offline Bundle | ◐ In flight | 6/7 | 86% (Wave 1+2 complete: 03-01..05 + 03-06 orchestrator; Plan 07 smoke checklist remaining) |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -81,6 +81,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 03 | 03-03 | VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R | (per 03-03 summary) | 2026-05-12 |
 | 03 | 03-04 | VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed + ROADMAP W-2 size lock | 239036d | 2026-05-12 |
 | 03 | 03-05 | scripts/build/fetch-stan-rds.sh + README + .gitignore (W-5 Test-Path preflight + 1 MB size assertion + --target override) | 1eee30b | 2026-05-12 |
+| 03 | 03-06 | scripts/build-installer.sh end-to-end orchestrator (12 steps + B-3 ordering fix) + scripts/build/preflight-vm.sh (6 probes) | 6617de8 | 2026-05-12 |
 
 ## Performance Metrics
 
@@ -94,6 +95,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 03 | 03-02 | 5m 29s | 2 | 10 |
 | 03 | 03-04 | 17m 00s | 1 | 5 |
 | 03 | 03-05 | 2m 00s | 1 | 3 |
+| 03 | 03-06 | ~7m | 1 | 4 |
 
 ## Decisions
 
@@ -128,12 +130,18 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 - [Phase 3]: 03-05: Size sanity floor at 1 MB (`MIN_RDS_BYTES=1000000`); Phase 1 recorded 1.57 MB + 1.50 MB — truncated transfers fall well below this.
 - [Phase 3]: 03-05: `--target <dir>` override on fetch-stan-rds.sh so Plan 06's orchestrator can pull `.rds` directly into a VM staging library rather than Mac dev → rsync — covers both flows without script branching.
 - [Phase 3]: 03-05: `.gitignore` excludes `resources/r/library/**` + `resources/runtime/**` (entire subtrees) rather than only `*.rds` — bundled R 4.4 library and Microsoft OpenJDK 17 JRE are both build artifacts (D-02 + D-03), narrower patterns would let stray build-time files leak into commits.
+- [Phase 3]: 03-06: B-3 step ordering enforced structurally — the Stan .rds drop uses Approach A (server-side Copy-Item from VM's ~/AppData/Local/R/win-library/4.4/vacalibration/stan/ into the staging library) so the awk gate finds the textual pattern `Copy-Item.*seqcalib` AFTER prepare-r-runtime.ps1 and install-pinned-r-library.R. Approach B (fetch-stan-rds.sh round-trip) is opt-in via STAN_DROP_MODE=both for developers who want .rds in Mac dev's resources/ for npm run dev.
+- [Phase 3]: 03-06: Step 0 is the canonical build/build-info.json source — Step 10's VACAL_COMMIT_SHA + VACAL_BUILD_TIMESTAMP env vars are defense-in-depth only. Plan 01's handler reads env first but the JSON file is what ships in the installer (Plan 02 extraResources packs it).
+- [Phase 3]: 03-06: Preflight Probe 2 (Microsoft OpenJDK 17) uses Get-ChildItem -Filter 'jdk-17*' -Directory rather than a hardcoded version subdir — a minor build bump (jdk-17.0.20+) does not falsely fail.
+- [Phase 3]: 03-06: Preflight Probe 3 (Rtools44) is WARN-only, not fail. Plan 03's library install uses type="binary" first; Rtools only matters for source-only packages.
+- [Phase 3]: 03-06: Size sanity floor for the pulled .exe is 280 MB. ROADMAP estimates ~670 MB unpacked; a healthy compressed NSIS .exe is ~280-380 MB. Below 280 MB suggests truncated scp.
+- [Phase 3]: 03-06: Push strategy is rsync → scp -r fallback. Windows OpenSSH on calib-win01 does not bundle rsync; v1 will almost always fall through to scp. v2 may install rsync on the VM.
 
 ## Last Session
 
-- **Timestamp:** 2026-05-12T15:56:51Z
-- **Stopped at:** Completed 03-05-PLAN.md (scripts/build/fetch-stan-rds.sh — scp Stan .rds from calib-win01 with W-5 Test-Path preflight + 1 MB size assertion)
+- **Timestamp:** 2026-05-12T17:10:00Z
+- **Stopped at:** Completed 03-06-PLAN.md (scripts/build-installer.sh end-to-end orchestrator + scripts/build/preflight-vm.sh — B-3 ordering fix enforced)
 - **Resume file:** None
 
 ---
-*Last updated: 2026-05-12 after 03-05 completion (Phase 3 Wave 1 complete: 5/5 plans done; Wave 2 — 03-06 build-installer orchestrator — next).*
+*Last updated: 2026-05-12 after 03-06 completion (Phase 3 Wave 2 complete: 6/7 plans done; Wave 3 — 03-07 clean-VM smoke checklist — next).*

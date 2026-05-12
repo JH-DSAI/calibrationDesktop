@@ -15,7 +15,7 @@
 |---|-------|------|--------------|------------------|
 | 1 | R Worker CLI on Windows | Standalone `Rscript run_job.R` runs single-algorithm calibration end-to-end on the Azure Windows VM, producing the deterministic output contract from sample CSVs. | WORK-01..04, WORK-06..12 (11) | 5 |
 | 2 | Electron Shell + Job Manager | 7/7 | Complete   | 2026-05-11 |
-| 3 | Windows Installer + Offline Bundle | 5/7 | In Progress|  |
+| 3 | Windows Installer + Offline Bundle | 6/7 | In Progress|  |
 | 4 | Ensemble Mode | Multi-file upload runs `vacalibration(..., ensemble=TRUE)` and shows overall + per-algorithm CSMF. | WORK-05, UI-06 (2) | 3 |
 | 5 | Job History | Local runs are listed with reopen / delete / open-folder actions. | JOB-06 (1) | 3 |
 
@@ -162,7 +162,7 @@ Plans:
 - [x] 03-05-PLAN.md — fetch-stan-rds.sh helper (PKG-02)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-06-PLAN.md — End-to-end orchestrator scripts/build-installer.sh + preflight-vm.sh (PKG-01)
+- [x] 03-06-PLAN.md — End-to-end orchestrator scripts/build-installer.sh + preflight-vm.sh (PKG-01) ✓ 2026-05-12 (6617de8)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 03-07-PLAN.md — Clean Win10 VM smoke checklist scripts/smoke/phase-03-clean-vm.md (PKG-04, PKG-05)
