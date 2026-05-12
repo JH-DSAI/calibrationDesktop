@@ -132,8 +132,14 @@ $binSrc     = Join-Path $RInstallDir "bin"
 $librarySrc = Join-Path $RInstallDir "library"
 $etcSrc     = Join-Path $RInstallDir "etc"
 $shareSrc   = Join-Path $RInstallDir "share"
+$modulesSrc = Join-Path $RInstallDir "modules"   # MUST bundle — contains lapack.dll / Rlapack.dll
+                                                  # which any rstan / MCMCpack / Matrix call ends up
+                                                  # loading via LoadLibrary. Without modules/x64/,
+                                                  # the worker fails with "LAPACK routines cannot
+                                                  # be loaded" the moment MCMC starts (verified on
+                                                  # the clean-VM smoke for v0.1.0-rc1).
 
-foreach ($src in @($binSrc, $librarySrc, $etcSrc, $shareSrc)) {
+foreach ($src in @($binSrc, $librarySrc, $etcSrc, $shareSrc, $modulesSrc)) {
     if (-not (Test-Path $src)) {
         Write-Error "HARD-FAIL: $src not found in R install. Aborting (no silent substitution)."
         exit 1
@@ -151,6 +157,9 @@ Copy-Item -Recurse -Force -Path $etcSrc     -Destination (Join-Path $StagingReso
 
 Write-Host "Copy-Item -Recurse -Force '$shareSrc' -> '$StagingResources\share'"
 Copy-Item -Recurse -Force -Path $shareSrc   -Destination (Join-Path $StagingResources "share")
+
+Write-Host "Copy-Item -Recurse -Force '$modulesSrc' -> '$StagingResources\modules'"
+Copy-Item -Recurse -Force -Path $modulesSrc -Destination (Join-Path $StagingResources "modules")
 
 # Remove i386 subtree - we ship x64 only per electron-builder.yml win.target.arch:["x64"]
 $i386Dir = Join-Path $StagingResources "bin\i386"
