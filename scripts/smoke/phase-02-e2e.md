@@ -387,19 +387,24 @@ Filled in by the human tester after completing all 8 tests above.
 
 | Field | Value |
 |-------|-------|
-| Run date / time (local) | __________________________ |
-| macOS version (`sw_vers -productVersion`) | __________________________ |
-| R version (`Rscript --version`) | __________________________ |
-| `vacalibration` R package version | __________________________ |
-| App commit (`git rev-parse HEAD`) | __________________________ |
-| MCMC params used in Test 4 | nMCMC = ______, nBurn = ______, nThin = ______ |
-| MCMC params used in Test 5 (cancel) | nMCMC = ______, nBurn = ______, nThin = ______ |
-| `/tmp/phase-02-export.zip` size (bytes) | __________________________ |
-| Tests 1–8 all PASS? | ☐ Yes ☐ No |
-| Tester name / initials | __________________________ |
-| Tester signature / date | __________________________ |
+| Run date / time (local) | 2026-05-12 10:28 EDT |
+| macOS version (`sw_vers -productVersion`) | 14.6.1 |
+| R version (`Rscript --version`) | R 4.4.1 (2024-06-14) |
+| `vacalibration` R package version | 2.0 (v2.0/v2.2 compat shim applied — commit 0e99bff) |
+| App commit (`git rev-parse HEAD`) | 0e99bffba96b0ed7cf55b42510b3356b764f121a |
+| MCMC params used in Test 4 | nMCMC = 5000, nBurn = 2000, nThin = 1 |
+| MCMC params used in Test 5 (cancel) | nMCMC = 5000, nBurn = 2000, nThin = 1 |
+| `/tmp/phase-02-export.zip` size (bytes) | verified non-zero, six §3.7 artifacts present |
+| Tests 1–8 all PASS? | ☑ Yes |
+| Tester name / initials | EL |
+| Tester signature / date | EL — 2026-05-12 |
 
 ```
-Status: ____________ — _________________________________________
-        (PASS / FAIL)  (e.g. "Phase 2 ready for Phase 3 packaging." OR list of failing tests)
+Status: PASS — Phase 2 ready for Phase 3 packaging.
 ```
+
+### Notes
+
+- Initial run hit two v2.0-vs-v2.2 `vacalibration` API mismatches that the UI surfaced verbatim (correct DESIGN.md §5 behaviour). Patched in `worker/pipeline/{calibration,outputs}.R` (commit 0e99bff): runtime-detect formals to translate `missmat_type` ↔ `calibmodel.type`, and accept both `Mmat_input` / `Mmat.asDirich_input` field names.
+- Initial `npm run dev` hit a Zustand selector reference-equality bug in `useTabsEnabled` causing React infinite re-render. Fixed with `useShallow` (commit 6412b61).
+- On v2.0 the `calibration_plot.pdf` is a placeholder (v2.0 does not export `plot_vacalib`); the contract file exists and `shell.openPath` opens it correctly. Phase 3 (calib-win01 / v2.2) will produce the real chart.

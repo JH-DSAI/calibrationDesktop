@@ -1,10 +1,17 @@
 ---
 phase: 02
-status: human_needed
-date: 2026-05-11
-verified: 2026-05-11T22:00:00Z
-score: 5/5 must-haves verified (automated); 8/8 manual smoke tests pending
+status: passed
+date: 2026-05-12
+verified: 2026-05-12T14:28:00Z
+score: 5/5 must-haves verified (automated); 8/8 manual smoke tests PASS — tester EL — see scripts/smoke/phase-02-e2e.md sign-off
 overrides_applied: 0
+smoke_signoff:
+  tester: EL
+  date: 2026-05-12
+  status: PASS
+  app_commit: 0e99bffba96b0ed7cf55b42510b3356b764f121a
+  vacalibration_version: "2.0 (with v2.0/v2.2 compat shim)"
+  notes: "Two v2.0/v2.2 API mismatches patched in worker/pipeline/{calibration,outputs}.R (commit 0e99bff). One Zustand selector reference-equality bug fixed (commit 6412b61). calibration_plot.pdf is a placeholder on v2.0 (plot_vacalib not exported); the real chart will render on calib-win01 with v2.2."
 human_verification:
   - test: "Test 1 — App launches; ErrorScreen NOT shown (Rscript probe succeeds)"
     expected: "TopBar with three tabs renders; no Rscript-not-found ErrorScreen overlay"
@@ -36,8 +43,8 @@ human_verification:
 
 **Phase Goal (ROADMAP):** Build the Electron + React app on macOS that lets a user upload a CSV, configure a single-algorithm job, spawn the worker, watch streaming progress, and view CSMF + misclassification matrix from `result.json`.
 
-**Verified:** 2026-05-11
-**Status:** human_needed
+**Verified:** 2026-05-12
+**Status:** passed (smoke sign-off complete — tester EL, 2026-05-12)
 **Automated score:** 5/5 ROADMAP success criteria have substantive, wired code paths; all 7 automated test gates pass.
 **Pending:** 8/8 manual smoke tests in `scripts/smoke/phase-02-e2e.md` (Sign-off block is blank; no human run recorded on disk).
 
