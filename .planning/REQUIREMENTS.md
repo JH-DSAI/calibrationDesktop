@@ -32,7 +32,7 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 - [x] **UI-05**: Results view shows the misclassification matrix (table + access to the PDF chart)
 - [ ] **UI-06**: Ensemble results view shows overall ensemble CSMF as the primary panel and a per-algorithm breakdown
 - [x] **UI-07**: User can export results as CSV, PDF, or full job directory zip
-- [ ] **UI-08**: First-launch flow lets the user load one of the bundled sample CSVs ("Load EAVA sample" / "Load InSilicoVA sample" / "Load InterVA sample") to run an end-to-end demo
+- [x] **UI-08**: First-launch flow lets the user load one of the bundled sample CSVs ("Load EAVA sample" / "Load InSilicoVA sample" / "Load InterVA sample") to run an end-to-end demo
 - [x] **UI-09**: User-facing error messages are presented verbatim from the contract in DESIGN.md §5 (English only)
 - [x] **UI-10**: All UI text is English; no internationalization, no language switcher
 
@@ -50,7 +50,7 @@ Internal release (Milestones 1 + 2). External polish lives in v2.
 
 - [ ] **PKG-01**: NSIS `.exe` installer produced by Electron Builder bundles the Electron app, R 4.4+, private R library, precompiled Stan `.rds`, and three sample CSVs
 - [ ] **PKG-02**: Stan `.rds` files are recompiled on the Windows build VM (`calib-win01`) before packaging and shipped as compiled artifacts
-- [ ] **PKG-03**: First launch verifies the bundled Stan `.rds` files load successfully and reports a clear error if not
+- [x] **PKG-03**: First launch verifies the bundled Stan `.rds` files load successfully and reports a clear error if not
 - [ ] **PKG-04**: Installed app runs entirely offline — no remote API calls, no telemetry, no package installation at runtime
 - [ ] **PKG-05**: Clean Windows 10 VM smoke test: install → load EAVA sample → run end-to-end → verify output files → uninstall
 
@@ -119,10 +119,10 @@ Phase mapping populated during roadmap creation.
 | UI-10 | Phase 2 | Complete |
 | PKG-01 | Phase 3 | Pending |
 | PKG-02 | Phase 3 | Pending |
-| PKG-03 | Phase 3 | Pending |
+| PKG-03 | Phase 3 | Complete |
 | PKG-04 | Phase 3 | Pending |
 | PKG-05 | Phase 3 | Pending |
-| UI-08 | Phase 3 | Pending |
+| UI-08 | Phase 3 | Complete |
 | WORK-05 | Phase 4 | Pending |
 | UI-06 | Phase 4 | Pending |
 | JOB-06 | Phase 5 | Pending |

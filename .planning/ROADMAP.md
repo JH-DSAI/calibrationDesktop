@@ -155,7 +155,7 @@ During Phase 1 verification we discovered that `vacalibration → openVA → InS
 
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — UI-08 sample-load buttons + Stan startup probe + About/Diagnostics pane (UI-08, PKG-03)
+- [x] 03-01-PLAN.md — UI-08 sample-load buttons + Stan startup probe + About/Diagnostics pane (UI-08, PKG-03) ✓ 2026-05-12 (e019ee6, d0efaf1, 33c19c8)
 - [ ] 03-02-PLAN.md — electron-builder.yml + packaged-mode Rscript resolver + JAVA_HOME/R_LIBS_USER spawn env (PKG-01)
 - [ ] 03-03-PLAN.md — VM scripts: prepare-r-runtime.ps1 + install-pinned-r-library.R (PKG-01)
 - [ ] 03-04-PLAN.md — VM scripts: prepare-jre.ps1 + aggregate-licenses.R + THIRD_PARTY_LICENSES.md seed (PKG-01)

@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: phase-gate-open
-stopped_at: Completed 02-07-PLAN.md (smoke checklist authored; human Sign-off pending)
-last_updated: "2026-05-11T21:35:50.712Z"
+status: phase-3-in-flight
+stopped_at: Completed 03-01-PLAN.md (UI-08 sample buttons + Stan probe + About pane)
+last_updated: "2026-05-12T15:25:53Z"
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 14
-  completed_plans: 14
-  percent: 100
+  total_plans: 28
+  completed_plans: 16
+  percent: 57
 ---
 
 # Project State
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ○ Pending | 0/0 | 0% |
+| 3 | Windows Installer + Offline Bundle | ◐ In flight | 1/7 | 14% (Wave 1 plan 03-01 complete) |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -55,8 +55,11 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 ## Next Action
 
 ```
+
 # Human-verify gate: run scripts/smoke/phase-02-e2e.md on the macOS dev box.
+
 # After Sign-off lands (Status: PASS), the verifier closes Phase 2 and queues:
+
 /gsd-plan-phase 3
 ```
 
@@ -73,6 +76,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 02 | 02-05 | Progress view (phase strip + MCMC bar + log + cancel + banners) | 90683ff, b68cfa9 | 2026-05-11 |
 | 02 | 02-06 | Results view (Compare/Matrix/Files tabs + Recharts + ExportMenu) | 0caa753, 2b1bc80 | 2026-05-11 |
 | 02 | 02-07 | End-to-end smoke checklist (8 tests; human-verify gate OPEN) | 7497e58 | 2026-05-11 |
+| 03 | 03-01 | UI-08 sample buttons + Stan startup probe + About/Diagnostics pane | e019ee6, d0efaf1, 33c19c8 | 2026-05-12 |
 
 ## Performance Metrics
 
@@ -82,6 +86,7 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 | 02 | 02-05 | 9m 00s | 2 | 14 |
 | 02 | 02-06 | 6m 20s | 2 | 11 |
 | 02 | 02-07 | 1m 49s | 1 | 1 |
+| 03 | 03-01 | ~55m | 3 | 11 |
 
 ## Decisions
 
@@ -98,12 +103,17 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 - 02-06: ExportMenu silently swallows IPC rejections in Phase 2 — main's mainLogger.error is the single source of truth; user-visible error toasts deferred to Phase 5
 - 02-07: Plan re-scoped from autonomous run to checklist authorship — the macOS Electron UI smoke requires a human at the desktop (no display in this environment)
 - 02-07: 8-test layout (not PLAN.md's 7) — split form-validation and drag-drop into distinct tests; ROADMAP success criterion mapping preserved 1:1
+- 03-01: Stan probe spawns Rscript on build/probe-stan.R (base-R readRDS) — no rstan dependency at probe time; readRDS catches truncated/corrupt .rds, which is the PKG-03 failure mode
+- 03-01: Dev-skipped fallback for probeStanModels — when both .rds are missing AND !app.isPackaged, returns { ok: true, dev_skipped: true } so `npm run dev` on a Mac without bundled .rds still renders the shell; packaged mode is unreachable
+- 03-01: Diagnostics commit+timestamp resolution = env var > build/build-info.json > null; env vars are dev-convenience, JSON is the canonical packaged source (Plan 06 writes it before electron-builder runs)
+- 03-01: AboutDialog re-fetches on every open (no persistent cache) — newly-set JAVA_HOME or swapped Rscript reflects on the next view
+- 03-01: .gitignore `build/` -> `build/*` to permit per-file allow-lines for probe-stan.R + .gitkeep (git cannot re-include files inside an ignored directory)
 
 ## Last Session
 
-- **Timestamp:** 2026-05-11T21:35:30Z
-- **Stopped at:** Completed 02-07-PLAN.md (smoke checklist authored; human Sign-off pending)
-- **Resume file:** scripts/smoke/phase-02-e2e.md (the human-verify gate)
+- **Timestamp:** 2026-05-12T15:25:53Z
+- **Stopped at:** Completed 03-01-PLAN.md (UI-08 sample buttons + Stan probe + About/Diagnostics pane)
+- **Resume file:** Wave 1 parallel plans 03-02..05; Wave 2 = 03-06 (build orchestrator); Wave 3 = 03-07 (smoke).
 
 ---
-*Last updated: 2026-05-11 after 02-07 completion (Phase 2 gate OPEN, awaiting macOS smoke Sign-off)*
+*Last updated: 2026-05-12 after 03-01 completion (Phase 3 Wave 1 plan 1/5 done).*
