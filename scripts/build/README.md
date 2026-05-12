@@ -14,9 +14,187 @@ then packages.
 | File                  | Plan  | Purpose                                                                                                                                      |
 | --------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fetch-stan-rds.sh`   | 03-05 | scp the two precompiled Stan `.rds` files (`seqcalib.rds`, `seqcalib_mmat.rds`) from calib-win01 into `resources/r/library/vacalibration/stan/`. |
+| `preflight-vm.sh`     | 03-06 | Probe calib-win01 for R 4.4+ / Microsoft OpenJDK 17 / Rtools44 (warn-only) / system-installed vacalibration / Stan .rds source files / node+npm+git. Invoked as Step 1 of `scripts/build-installer.sh`. Exits 1 on any hard fail with a remediation pointer. |
 
-Plan 06 will add `scripts/build/preflight-vm.sh` (and the top-level orchestrator
-`scripts/build-installer.sh`) in a later wave.
+The top-level orchestrator `scripts/build-installer.sh` lives one level up at
+the project root, alongside `scripts/ssh-run.sh` + `scripts/ssh-push.sh`. See
+the section below for its full 12-step sequence.
+
+## Building the installer end-to-end (`scripts/build-installer.sh`)
+
+`scripts/build-installer.sh` is the **operator entry point** for producing the
+unsigned NSIS `.exe`. A developer on Mac dev runs one command and walks away
+with `dist/VA-Calibration-Desktop-Setup-0.1.0.exe`:
+
+```bash
+bash scripts/build-installer.sh
+```
+
+It logs every step to `dist/build-${ISO-timestamp}.log` and to stdout (via
+`tee -a`). Fail-fast: any non-zero exit aborts the chain.
+
+### The 12-step sequence
+
+| Step | Where   | What                                                                                          |
+| ---- | ------- | --------------------------------------------------------------------------------------------- |
+| 0    | Mac dev | Capture `git rev-parse HEAD` + ISO timestamp; write `build/build-info.json`.                 |
+| 1    | Mac dev | `bash scripts/build/preflight-vm.sh` — probes 6 prerequisites on calib-win01. Abort on fail. |
+| 2    | VM      | Pre-clean `C:/Users/azureuser/calibrationDesktop/`; push repo (rsync if available else scp).  |
+| 3    | VM      | `prepare-r-runtime.ps1` — silent install R 4.4.1 + copy `{bin,library,etc,share}` subset.    |
+| 4    | VM      | `install-pinned-r-library.R` — install `vacalibration@SHA` + transitive deps from PPM 2026-01-01. |
+| 5    | VM      | **Copy-Item Stan `.rds`** from `~/AppData/Local/R/win-library/4.4/...` into staging library. |
+| 6    | VM      | `prepare-jre.ps1` — download + unpack Microsoft OpenJDK 17 LTS.                              |
+| 7    | VM      | `npm ci` (clean install of npm production + dev deps).                                       |
+| 8    | VM      | `npm run build` (electron-vite output → `out/main`, `out/preload`, `out/renderer`).          |
+| 9    | VM      | `aggregate-licenses.R` — overwrite `resources/THIRD_PARTY_LICENSES.md` with the live aggregate. |
+| 10   | VM      | `npx electron-builder --win nsis --config electron-builder.yml`.                              |
+| 11   | Mac dev | `scp` the `.exe` back to `dist/`; assert size >= 280 MB; print SHA256.                       |
+| 12   | Mac dev | Print summary banner (artifact path, size, commit, timestamp, log path).                     |
+
+### B-3 ordering rationale (CRITICAL)
+
+The Stan `.rds` drop (Step 5) runs **AFTER** `prepare-r-runtime.ps1` (Step 3)
+and `install-pinned-r-library.R` (Step 4). This is not arbitrary:
+
+- `prepare-r-runtime.ps1` **wipes** `resources/r/` at the top so a stale
+  staging tree from a previous run cannot pollute the bundle.
+- `install-pinned-r-library.R` then installs `vacalibration` into the freshly-
+  populated staging library. The PPM/GitHub install creates
+  `resources/r/library/vacalibration/stan/` as an empty subdirectory (the
+  .rds are runtime-compiled artifacts, not shipped by the source package).
+- Step 5 drops the precompiled `.rds` into that just-created empty subdir.
+
+Reversing the order (placing `.rds` first, then running `prepare-r-runtime.ps1`)
+would cause the wipe to delete the `.rds` files — the bug the PLAN.md B-3 fix
+addresses.
+
+`prepare-r-runtime.ps1` has an additional defensive guard (Plan 03-03): it
+preserves any pre-existing `.rds` in `<staging>\library\vacalibration\stan\`
+across the wipe by stashing them under `$env:TEMP`. That branch is insurance,
+not the hot path; the canonical flow is Step-3-then-Step-5.
+
+### build-info.json contract
+
+Step 0 writes `build/build-info.json` on Mac dev BEFORE any VM work begins:
+
+```json
+{
+  "commit": "<git rev-parse HEAD>",
+  "buildTimestamp": "<ISO-8601 UTC>",
+  "builtBy": "scripts/build-installer.sh"
+}
+```
+
+This file is the canonical persistence source for **Plan 01's**
+`shell:get-diagnostics` handler, which reads from
+`process.resourcesPath/build/build-info.json` at packaged-mode runtime to
+populate the About / Diagnostics pane.
+
+Plan 02's `electron-builder.yml` `extraResources` entry packs
+`build/build-info.json` into the installer's `resources/build/` directory.
+
+Step 10 also sets `VACAL_COMMIT_SHA` + `VACAL_BUILD_TIMESTAMP` env vars when
+invoking electron-builder. These are a **defense-in-depth fallback only** —
+Plan 01's handler reads env first, JSON second. The JSON file is the
+production source.
+
+### Logging
+
+All output is mirrored into `dist/build-${ISO-timestamp}.log` via `exec >
+>(tee -a "$LOG") 2>&1`. Each step header is greppable (`### STEP N — ...`)
+so a long log is easy to navigate.
+
+`AZURE_VM_PASSWORD` is **never** echoed. `set -x` is not enabled.
+
+### Re-runs
+
+The script is idempotent in two senses:
+
+- The VM staging directory is pre-cleaned before the push, so a previous
+  failed run cannot leave behind stale `node_modules` or `dist`.
+- Each VM-side script (`prepare-r-runtime.ps1`, `prepare-jre.ps1`,
+  `install-pinned-r-library.R`) is itself idempotent (per Plan 03-03 and
+  03-04 idempotency contracts).
+
+To re-run after fixing a failed step, just invoke the script again — it
+restarts from Step 0 and re-pushes the repo. Future v2 may add per-step
+resume.
+
+### Plan 03-07 hand-off (smoke test)
+
+The `.exe` produced by this orchestrator is the input to Plan 03-07's clean-VM
+smoke checklist (`scripts/smoke/phase-03-clean-vm.md`). Disable the smoke VM's
+network adapter BEFORE copying the installer over to prove PKG-04 offline
+operation.
+
+---
+
+## Helper scripts (this directory)
+
+## `preflight-vm.sh`
+
+### Purpose
+
+Step 1 of `scripts/build-installer.sh`. Probes `calib-win01` for all
+prerequisites the build pipeline needs and aborts the build cleanly (exit 1)
+on any hard fail — saves the operator from a half-complete run that dies mid-
+pipeline with an opaque error.
+
+### How to run (standalone)
+
+```bash
+bash scripts/build/preflight-vm.sh
+```
+
+Use this before kicking off `scripts/build-installer.sh` to confirm the VM is
+ready, or after a `bootstrap.ps1` re-run to verify it took.
+
+### Probes
+
+| # | Probe                                  | Hard fail? | Remediation pointer                          |
+| - | -------------------------------------- | ---------- | -------------------------------------------- |
+| 1 | R 4.4+ at the canonical CRAN path      | Yes        | `scripts/win/bootstrap.ps1`                  |
+| 2 | Microsoft OpenJDK 17 (any `jdk-17*`)   | Yes        | `scripts/win/prepare-jre.ps1` or `bootstrap.ps1` |
+| 3 | Rtools44 (`C:\rtools44\usr\bin\make.exe`) | **No (warn)** | Only needed for source-only R packages       |
+| 4 | `vacalibration` installed system-wide  | Yes        | Phase 1 `install_r_packages.R`               |
+| 5 | Stan `.rds` source files exist on VM   | Yes        | Phase 1 `recompile_stan.R`                   |
+| 6 | `node`, `npm`, `git` all on PATH       | Yes        | `bootstrap.ps1`                              |
+
+Probe 2 uses `Get-ChildItem -Filter 'jdk-17*'` so a minor build bump (e.g.
+`jdk-17.0.20+`) does not falsely fail.
+
+Probe 5 duplicates Plan 03-05's W-5 preflight — the build pipeline benefits
+from early failure (saves the rsync + several VM-side install steps when the
+.rds source is missing).
+
+### Output format
+
+Each probe prints either `[ok] ...` on success, `[warn] ...` on non-fatal
+issues, or `[FAIL] ...` followed by an indented remediation hint. The final
+summary line reads:
+
+```
+==> Preflight PASSED — all probes succeeded (6 ok)
+```
+
+or, on any fail:
+
+```
+==> Preflight FAILED: 5 ok, 1 fail, 0 warn
+
+Preflight FAILED — calib-win01 is missing required state.
+  See:  scripts/win/bootstrap.ps1
+  See:  .planning/phases/01-r-worker-cli-on-windows/calib-win01-bootstrap-log.md
+  See:  AUTOMATION.md §5 (R / Rtools / Node / Git install) §4.1 (file transfer)
+```
+
+### Contract: `scripts/ssh-run.sh`
+
+All probes invoke `bash scripts/ssh-run.sh "<command>"` so credential loading
+(`.env` → `AZURE_VM_PASSWORD`) is centralised. No duplication of the sshpass
++ ssh pattern in this script.
+
+---
 
 ## `fetch-stan-rds.sh`
 
