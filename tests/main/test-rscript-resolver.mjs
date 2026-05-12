@@ -109,9 +109,11 @@ function runTests() {
     }
   }
 
-  // -- Case 3: Nothing resolvable → throws the frozen Error message.
-  //    Build a fresh ProcessEnv pointing PATH at an empty tempdir, and
-  //    confirm VACAL_RSCRIPT-set-but-nonexistent does NOT make it pass.
+  // -- Case 3: Nothing resolvable (VACAL_RSCRIPT unset) → throws the frozen
+  //    "Rscript not found" message.
+  //    NOTE: WR-03 now makes VACAL_RSCRIPT-set-but-missing throw EARLY with
+  //    a different message — see Case 4. This case verifies the terminal
+  //    "nothing found anywhere" path with VACAL_RSCRIPT explicitly unset.
   {
     const emptyDir = mkdtempSync(path.join(os.tmpdir(), "vacal-empty-"));
     // Guard against the two hardcoded macOS Homebrew paths actually existing
@@ -125,8 +127,8 @@ function runTests() {
     if (!realHomebrewPresent) {
       let threw = null;
       try {
+        // VACAL_RSCRIPT UNSET — verify the terminal frozen "not found" message.
         resolveRscriptPath({
-          VACAL_RSCRIPT: path.join(emptyDir, "nonexistent-Rscript"),
           PATH: emptyDir,
         });
       } catch (e) {
@@ -149,32 +151,33 @@ function runTests() {
     rmSync(emptyDir, { recursive: true, force: true });
   }
 
-  // -- Case 4: VACAL_RSCRIPT set but points at a missing file → falls
-  //    through to the next strategy (does NOT short-circuit to error).
+  // -- Case 4 (WR-03): VACAL_RSCRIPT set but points at a missing file →
+  //    THROWS a clear English error instead of silently falling through.
+  //    This is the "no silent fallbacks" CLAUDE.md constraint — an
+  //    operator who exports VACAL_RSCRIPT expects it to be honoured.
   {
     const tmp = mkdtempSync(path.join(os.tmpdir(), "vacal-missing-"));
     const missing = path.join(tmp, "does-not-exist");
 
-    const homebrewApple = "/opt/homebrew/bin/Rscript";
-    const homebrewIntel = "/usr/local/bin/Rscript";
-
-    if (existsSync(homebrewApple) || existsSync(homebrewIntel)) {
-      // Should fall through and find Homebrew Rscript.
-      const result = resolveRscriptPath({ VACAL_RSCRIPT: missing, PATH: tmp });
-      assert(
-        result === homebrewApple || result === homebrewIntel,
-        `expected fallthrough to Homebrew, got: ${result}`,
-      );
-    } else {
-      // Should throw with frozen message (after PATH lookup also fails).
-      let threw = null;
-      try {
-        resolveRscriptPath({ VACAL_RSCRIPT: missing, PATH: tmp });
-      } catch (e) {
-        threw = e;
-      }
-      assert(threw !== null, "should throw when nothing else is present");
+    let threw = null;
+    try {
+      resolveRscriptPath({ VACAL_RSCRIPT: missing, PATH: tmp });
+    } catch (e) {
+      threw = e;
     }
+    assert(threw !== null, "WR-03: must throw when VACAL_RSCRIPT is set but missing");
+    assert(threw instanceof Error);
+    assert.match(
+      threw.message,
+      /VACAL_RSCRIPT is set to ".*" but the file does not exist\./,
+      "thrown error must include the WR-03 frozen wording with the offending path",
+    );
+    // The error must include the user-supplied path so the operator can
+    // identify the typo / stale export without guessing.
+    assert(
+      threw.message.includes(missing),
+      `error must reference the offending VACAL_RSCRIPT path, got: ${threw.message}`,
+    );
     rmSync(tmp, { recursive: true, force: true });
   }
 }

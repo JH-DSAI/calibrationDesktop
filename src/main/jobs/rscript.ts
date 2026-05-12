@@ -109,13 +109,22 @@ export function resolveRscriptPath(
   }
 
   // 1. Explicit override
+  //
+  // WR-03 / CLAUDE.md "no silent fallbacks": if VACAL_RSCRIPT is set but
+  // points at a non-existent file, throw a frozen English message instead
+  // of silently falling through to Homebrew / PATH discovery. An operator
+  // who set the override expects it to be honoured, not silently replaced
+  // with a different R that may give different calibration results.
   const override = env.VACAL_RSCRIPT;
   if (typeof override === "string" && override.length > 0) {
     if (isExistingFile(override)) {
       return override;
     }
-    // Override set but the file is missing — fall through to the other
-    // strategies. The probe handler surfaces the final not-found error.
+    throw new Error(
+      `VACAL_RSCRIPT is set to "${override}" but the file does not exist. ` +
+        `Unset VACAL_RSCRIPT to fall back to Homebrew / PATH discovery, ` +
+        `or correct the override to point at an existing Rscript executable.`,
+    );
   }
 
   // 2. Apple Silicon Homebrew
