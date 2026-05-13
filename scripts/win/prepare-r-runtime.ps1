@@ -216,7 +216,9 @@ $BasePkgs = @(
     'KernSmooth','lattice','mgcv','nlme','nnet','rpart','spatial','survival'
 )
 $BaseStaging = Join-Path $StagingResources "library"
-$MissingBase = $BasePkgs | Where-Object { -not (Test-Path (Join-Path $BaseStaging $_)) }
+# @(...) wrap so .Count works even when zero items match (StrictMode treats
+# bare $null.Count as PropertyNotFoundStrict — same pattern as line 106).
+$MissingBase = @($BasePkgs | Where-Object { -not (Test-Path (Join-Path $BaseStaging $_)) })
 if ($MissingBase.Count -gt 0) {
     $missingList = ($MissingBase -join ', ')
     Write-Error ("HARD-FAIL: R built-in/recommended packages missing from " +
