@@ -197,6 +197,42 @@ if ($stagingVersion -notmatch "(?:R scripting front-end )?version $([regex]::Esc
     Write-Error "HARD-FAIL: Staging Rscript reported '$stagingVersion'; expected version $RVersion. Aborting."
     exit 1
 }
+
+# rc4 regression gate: rc3 shipped a bundle where library/ existed but was
+# missing all R built-in packages (base, stats, utils, methods, ...) because
+# install-pinned-r-library.R's dir.create() of an empty STAGING_LIB ran
+# before prepare-r-runtime.ps1's Copy-Item populated it. Rscript --version
+# does not load base, so this regression slipped past the existing
+# verification. Assert structurally that the full base+recommended set is
+# present, plus that base.rdb (the file readRDS / probe-stan.R will hit)
+# is readable. HARD-FAIL with the exact missing list so the operator
+# doesn't have to grep the bundle.
+# NOTE: ASCII-only in strings to avoid PowerShell parser failures on em-dash
+# under non-UTF8 default encoding (rc4 carried-concern #1).
+$BasePkgs = @(
+    'base','stats','utils','methods','graphics','grDevices','datasets',
+    'tools','parallel','compiler','splines','grid','stats4','tcltk',
+    'MASS','Matrix','boot','class','cluster','codetools','foreign',
+    'KernSmooth','lattice','mgcv','nlme','nnet','rpart','spatial','survival'
+)
+$BaseStaging = Join-Path $StagingResources "library"
+$MissingBase = $BasePkgs | Where-Object { -not (Test-Path (Join-Path $BaseStaging $_)) }
+if ($MissingBase.Count -gt 0) {
+    $missingList = ($MissingBase -join ', ')
+    Write-Error ("HARD-FAIL: R built-in/recommended packages missing from " +
+                 "$BaseStaging - { $missingList }. " +
+                 "Most likely Copy-Item silently failed or library/ was wiped " +
+                 "after prepare-r-runtime.ps1 ran. Aborting (no silent " +
+                 "substitution per D-11; this is the rc3 regression gate).")
+    exit 1
+}
+$BaseRdb = Join-Path $BaseStaging "base\R\base.rdb"
+if (-not (Test-Path $BaseRdb)) {
+    Write-Error "HARD-FAIL: $BaseRdb not present after copy - Rscript will die at startup with 'unable to open the base package'. Aborting."
+    exit 1
+}
+Write-Host "Base+recommended packages verified: $($BasePkgs.Count) present, base.rdb readable." -ForegroundColor Green
+
 Write-Host "R RUNTIME READY at $StagingResources (Rscript reported $stagingVersion)" -ForegroundColor Green
 
 # ---------------------------------------------------------------------------

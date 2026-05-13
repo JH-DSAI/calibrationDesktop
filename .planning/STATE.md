@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase-3-awaiting-smoke-signoff
-stopped_at: Completed 03-07-PLAN.md (scripts/smoke/phase-03-clean-vm.md — 8-test clean Win10 VM checklist; human-verify gates OPEN)
-last_updated: "2026-05-12T16:16:07.000Z"
+stopped_at: context exhaustion at 75% (2026-05-13)
+last_updated: "2026-05-13T16:48:48.724Z"
 progress:
   total_phases: 5
-  completed_phases: 2
-  total_plans: 22
-  completed_plans: 22
-  percent: 100
+  completed_phases: 3
+  total_plans: 21
+  completed_plans: 21
+  percent: 60
 ---
 
 # Project State
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ◐ Awaiting smoke sign-off | 7/7 | 100% (all 7 plans executed; manual build via `scripts/build-installer.sh` + manual smoke via `scripts/smoke/phase-03-clean-vm.md` are OPEN gates) |
+| 3 | Windows Installer + Offline Bundle | ⚠ rc3 Test 2 FAILED — base R pkgs missing; rc4 required | 7/7 | 100% (plans executed; rc3 .exe is broken — Rscript can't boot in packaged mode; rebuild required) |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -146,10 +146,10 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 
 ## Last Session
 
-- **Timestamp:** 2026-05-12T16:16:07Z
-- **Stopped at:** Completed 03-07-PLAN.md (scripts/smoke/phase-03-clean-vm.md — 8-test clean Win10 VM checklist; human-verify gate OPEN)
-- **Resume file:** None
-- **Next gate:** Operator runs `bash scripts/build-installer.sh` on Mac dev to produce `dist/VA-Calibration-Desktop-Setup-0.1.0.exe`, then runs `scripts/smoke/phase-03-clean-vm.md` on a clean Win10 VM with network DISABLED. When the operator signs off `Status: PASS — Phase 3 ready for Phase 4 (Ensemble Mode).` at the bottom of the smoke checklist, mark PKG-03 / PKG-04 / PKG-05 / UI-08 complete and queue `/gsd-plan-phase 4` (Ensemble Mode) planning.
+- **Timestamp:** 2026-05-13T (session resumed; rc3 smoke surfaced regression)
+- **Stopped at:** Test 2 FAILED on calib-cleanvm RDP — rc3 bundle is missing all 27 R built-in packages (base, stats, utils, methods, ...). Rscript.exe dies at startup with "Fatal error: unable to open the base package". Tests 3-8 blocked; Phase 3 cannot pass smoke on rc3. Tasks queued for rc4 (investigate root cause in prepare-r-runtime.ps1 Copy-Item or electron-builder extraResources → fix → harden with HARD-FAIL gates → rebuild → re-RDP smoke).
+- **Resume file:** `.planning/phases/03-windows-installer-offline-bundle/.continue-here.md` (updated with rc3 failure evidence + rc4 fix plan)
+- **Next gate:** rc4 work — Task #11 (investigate base-pkg regression on calib-win01), Task #12 (HARD-FAIL gates in prepare-r-runtime.ps1 + build-installer.sh), Task #13 (rebuild + re-smoke). After rc4 passes Test 2, complete Tests 3-8, sign off PKG-03/04/05/UI-08, then queue `/gsd-plan-phase 4` (Ensemble Mode).
 
 ---
 *Last updated: 2026-05-12 after 03-07 completion (Phase 3 Wave 3 complete: all 7 plans executed; human-verify gates remain OPEN — manual build via scripts/build-installer.sh + manual smoke via scripts/smoke/phase-03-clean-vm.md).*

@@ -144,10 +144,16 @@ echo ""
 
 echo "### STEP 2 — Pre-clean VM staging + push repo to ${VM_USER}@${VM_HOST}:${VM_REPO_PS}/"
 
-# Pre-clean: remove and recreate the VM staging directory.
+# Pre-clean: remove and recreate the VM staging directory. rc3 regression:
+# the previous one-shot Remove-Item -Recurse failed when a macOS-rsync
+# shadow file (`._.`) survived in the staging tree — Remove-Item logged
+# the error and left a near-empty calibrationDesktop/ behind, plus a
+# leftover resources/r/ that confused later steps. Fix: walk children
+# with -Force first (this catches hidden/shadow files) and then drop the
+# parent. Verify Test-Path is False before continuing.
 echo "    [2a] Pre-clean: removing ${VM_REPO_PS}/ if present"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "powershell -NoProfile -Command \"if (Test-Path '${VM_REPO_PS}') { Remove-Item -Recurse -Force '${VM_REPO_PS}' }; New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null; exit 0\""
+  "powershell -NoProfile -Command \"if (Test-Path '${VM_REPO_PS}') { Get-ChildItem -Force '${VM_REPO_PS}' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force '${VM_REPO_PS}' -ErrorAction SilentlyContinue }; if (Test-Path '${VM_REPO_PS}') { Write-Error 'HARD-FAIL: pre-clean could not delete ${VM_REPO_PS} - possible file lock or shadow file. Aborting.'; exit 1 }; New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null; exit 0\""
 
 # Push strategy: prefer rsync (faster diff over the wire) and fall back to
 # `scp -r` per top-level entry if rsync isn't available locally or fails.
@@ -248,6 +254,20 @@ echo ""
 echo "### STEP 4 — VM: install-pinned-r-library.R (vacalibration + transitive deps)"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
   "\"C:\\Program Files\\R\\R-4.4.1\\bin\\Rscript.exe\" ${VM_REPO_PS}/scripts/win/install-pinned-r-library.R"
+echo ""
+
+# rc4 regression gate (defense in depth): even though prepare-r-runtime.ps1
+# now hard-fails on missing base packages, assert one more time from the
+# orchestrator's side. install-pinned-r-library.R's .libPaths()
+# restriction trick + install.packages writes into STAGING_LIB; nothing in
+# that script should wipe base/, but the rc3 failure showed that a
+# prepare-r-runtime.ps1 run could be silently partial under leftover-state
+# conditions. If THAT happens, base.rdb is the canonical missing file —
+# without it Rscript dies at startup. Catch it here before electron-builder
+# bakes a broken bundle into the .exe.
+echo "    [4-verify] Assert R base.rdb exists on VM (rc4 regression gate)"
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
+  "powershell -NoProfile -Command \"if (-not (Test-Path '${VM_REPO_PS}/resources/r/library/base/R/base.rdb')) { Write-Error 'HARD-FAIL: ${VM_REPO_PS}/resources/r/library/base/R/base.rdb missing - Rscript will die at startup with unable to open the base package. Aborting (rc4 gate).'; exit 1 }; exit 0\""
 echo ""
 
 # -----------------------------------------------------------------------------
