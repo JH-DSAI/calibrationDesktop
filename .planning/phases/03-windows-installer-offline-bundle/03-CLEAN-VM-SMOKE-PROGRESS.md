@@ -1,5 +1,34 @@
 # Phase 3 Clean-VM Smoke — Session Progress (Pause 2 2026-05-12 21:00 UTC)
 
+## TODO — fix closure walker bloat (rc4)
+
+rc3 build accidentally pulled **2208 R packages** (vs expected ~150) because
+the `tools::package_dependencies(..., which="Suggests", recursive=TRUE)`
+call recursively walks the Suggests graph, which on CRAN is essentially
+"everything connected to everything" (ggplot2→testthat→covr→xml2→httr→...
+half of CRAN). rc3 .exe will be ~1.5-2 GB instead of ~670 MB. Smoke still
+proves bundle correctness (R6 / knitr / LAPACK all present), but the
+installer is too big for production.
+
+Fix one of:
+
+(A) Split recursive walk by which:
+```r
+hard <- tools::package_dependencies(packages=seeds, which=HARD_DEPS, recursive=TRUE)
+soft <- tools::package_dependencies(packages=seeds, which="Suggests", recursive=FALSE)
+closure_pkgs <- unique(c(seeds, unlist(hard), unlist(soft)))
+```
+
+(B) **Recommended** — delete the closure walker entirely. The
+belt-and-suspenders PINNED_PKGS list already includes the Suggests-chain
+packages (knitr/xfun/evaluate/highr/yaml/stringi/stringr/digest), and
+install.packages will pull their HARD_DEPS automatically. The closure
+walker is redundant.
+
+Then rebuild → rc4 → re-run smoke. Expected installer size: 600-700 MB.
+
+---
+
 ## Latest update (post rc2 smoke)
 
 rc2 (commit `87d590a`) FIXED the LAPACK error from rc1. Worker now runs
