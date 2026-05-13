@@ -143,36 +143,19 @@ cat(sprintf("  lib:          %s\n", STAGING_LIB))
 cat(sprintf("  dependencies: %s\n", paste(HARD_DEPS, collapse = ", ")))
 cat(sprintf("  type:         binary (Windows binary; falls back to source per R default if missing)\n\n"))
 
-# Step 2a — compute the FULL transitive closure (including Suggests) for
-# PINNED_PKGS + vacalibration's upstream deps. The smoke-VM regression
-# trail proved that HARD_DEPS alone misses packages used at runtime by
-# vacalibration / rstan / openVA (e.g. knitr, xfun, evaluate from rstan's
-# Suggests chain; magrittr / fansi / pillar from cli's chain). Treat every
-# Imports/Depends/LinkingTo/Suggests-reachable package as a runtime dep
-# so a single install.packages call brings them all in.
-cat("\n--- Step 2a: tools::package_dependencies() closure (incl. Suggests) ---\n")
-closure_pkgs <- tryCatch({
-  avail <- available.packages(repos = PPM_REPO)
-  seeds <- c(PINNED_PKGS, "vacalibration", "knitr")  # vacalibration is github-only, but we let
-                                                      # package_dependencies fall back to NULL for it
-  walked <- tools::package_dependencies(
-    packages   = seeds,
-    db         = avail,
-    which      = c("Depends", "Imports", "LinkingTo", "Suggests"),
-    recursive  = TRUE
-  )
-  all_pkgs <- unique(c(seeds, unlist(walked)))
-  # Drop anything not present on PPM (e.g. vacalibration, base packages)
-  all_pkgs <- all_pkgs[all_pkgs %in% rownames(avail)]
-  cat(sprintf("  closure: %d packages\n", length(all_pkgs)))
-  all_pkgs
-}, error = function(e) {
-  cat(sprintf("  closure walk FAILED (%s) -- falling back to seeds only\n", conditionMessage(e)))
-  PINNED_PKGS
-})
+# NOTE: An earlier draft also computed a transitive closure including
+# Suggests via tools::package_dependencies(... recursive=TRUE), but
+# CRAN's Suggests graph is densely connected (ggplot2 → testthat → covr
+# → xml2 → httr → ...) and the closure exploded to 2200+ packages,
+# pushing the installer to 2 GB and choking electron-builder's NSIS
+# pass. The PINNED_PKGS list above already lists the few Suggests-chain
+# packages we actually need (knitr/xfun/evaluate/highr/yaml/stringi/
+# stringr/digest). install.packages(... dependencies = HARD_DEPS) will
+# recursively pull Imports/Depends/LinkingTo for each of those, which
+# is the right scope. See commit log + 03-CLEAN-VM-SMOKE-PROGRESS.md.
 
 install.packages(
-  closure_pkgs,
+  PINNED_PKGS,
   lib          = STAGING_LIB,
   repos        = PPM_REPO,
   dependencies = HARD_DEPS,
