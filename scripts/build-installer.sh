@@ -375,8 +375,44 @@ echo ""
 # fallback only — Plan 01's handler reads env first, JSON second.
 
 echo "### STEP 10 — VM: electron-builder --win nsis (NSIS installer compose)"
-bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "powershell -NoProfile -Command \"Set-Location '${VM_REPO_PS}'; \$env:VACAL_COMMIT_SHA='${COMMIT_SHA}'; \$env:VACAL_BUILD_TIMESTAMP='${BUILD_TIMESTAMP}'; npx electron-builder --win nsis --config electron-builder.yml\""
+# `npx electron-builder` writes the .exe + blockmap, then often fails to exit
+# cleanly (something keeps stdout open under PowerShell-over-ssh). The naive
+# ssh-run.sh then blocks forever. Workaround: launch electron-builder as a
+# detached background process on the VM, then poll dist/ for the .exe AND
+# its .blockmap (electron-builder writes the blockmap LAST), declare success
+# when both are stable for 20 s, and forcibly kill the node tree.
+EXE_NAME="VA-Calibration-Desktop-Setup-0.1.0.exe"
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"\$env:VACAL_COMMIT_SHA='${COMMIT_SHA}'; \$env:VACAL_BUILD_TIMESTAMP='${BUILD_TIMESTAMP}'; Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','cd /d ${VM_REPO_PS} && npx electron-builder --win nsis --config electron-builder.yml > ${VM_REPO_PS}\\dist\\eb.log 2>&1' -WindowStyle Hidden\""
+echo "    Launched electron-builder in background; polling for ${EXE_NAME}..."
+
+# Poll loop: exit when blockmap exists AND .exe size is stable across two checks.
+EB_DEADLINE=$(($(date +%s) + 1800))   # 30 min hard ceiling
+LAST_SIZE=0
+STABLE_HITS=0
+while [ $(date +%s) -lt $EB_DEADLINE ]; do
+  sleep 20
+  EB_PROBE=$(bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"\$f = Get-Item '${VM_REPO_PS}/dist/${EXE_NAME}' -EA SilentlyContinue; \$b = Get-Item '${VM_REPO_PS}/dist/${EXE_NAME}.blockmap' -EA SilentlyContinue; if (\$f -and \$b) { Write-Output ('SIZE=' + \$f.Length) } else { Write-Output 'WAITING' }\"" 2>&1 | tr -d '\r')
+  case "$EB_PROBE" in
+    SIZE=*)
+      CUR_SIZE=${EB_PROBE#SIZE=}
+      if [ "$CUR_SIZE" -gt 0 ] && [ "$CUR_SIZE" = "$LAST_SIZE" ]; then
+        STABLE_HITS=$((STABLE_HITS + 1))
+        if [ "$STABLE_HITS" -ge 2 ]; then
+          echo "    .exe stable at ${CUR_SIZE} bytes; killing residual node processes..."
+          bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"Get-Process node -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue\"" >/dev/null 2>&1 || true
+          break
+        fi
+      else
+        STABLE_HITS=0
+      fi
+      LAST_SIZE="$CUR_SIZE"
+      echo "    [$(date +%H:%M:%S)] .exe size = ${CUR_SIZE} bytes"
+      ;;
+    WAITING)
+      echo "    [$(date +%H:%M:%S)] electron-builder still composing..."
+      ;;
+  esac
+done
 echo ""
 
 # -----------------------------------------------------------------------------
