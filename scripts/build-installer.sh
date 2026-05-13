@@ -145,15 +145,22 @@ echo ""
 echo "### STEP 2 — Pre-clean VM staging + push repo to ${VM_USER}@${VM_HOST}:${VM_REPO_PS}/"
 
 # Pre-clean: remove and recreate the VM staging directory. rc3 regression:
-# the previous one-shot Remove-Item -Recurse failed when a macOS-rsync
-# shadow file (`._.`) survived in the staging tree — Remove-Item logged
-# the error and left a near-empty calibrationDesktop/ behind, plus a
-# leftover resources/r/ that confused later steps. Fix: walk children
-# with -Force first (this catches hidden/shadow files) and then drop the
-# parent. Verify Test-Path is False before continuing.
-echo "    [2a] Pre-clean: removing ${VM_REPO_PS}/ if present"
+# Remove-Item -Recurse failed when a macOS-rsync shadow file (literally
+# named `._.`) survived in the staging tree. The trailing dot in the
+# filename triggers Win32 path normalization (Windows strips trailing
+# dots), so Remove-Item -LiteralPath can't even SEE the file - it asks
+# for `._` and gets ItemNotFound. PowerShell's Get-ChildItem CAN list
+# the file (uses raw NTFS APIs), but every deletion path through the
+# Win32 layer fails silently. The fix: use cmd.exe's `rmdir /s /q`,
+# which uses different APIs that handle the trailing-dot case
+# correctly. Verify Test-Path is False before continuing.
+# Convert forward-slash path to backslash for cmd.exe.
+VM_REPO_CMD="${VM_REPO_PS//\//\\}"
+echo "    [2a] Pre-clean: removing ${VM_REPO_PS}/ if present (via cmd rmdir /s /q)"
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
-  "powershell -NoProfile -Command \"if (Test-Path '${VM_REPO_PS}') { Get-ChildItem -Force '${VM_REPO_PS}' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force '${VM_REPO_PS}' -ErrorAction SilentlyContinue }; if (Test-Path '${VM_REPO_PS}') { Write-Error 'HARD-FAIL: pre-clean could not delete ${VM_REPO_PS} - possible file lock or shadow file. Aborting.'; exit 1 }; New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null; exit 0\""
+  "cmd /c \"if exist ${VM_REPO_CMD} rmdir /s /q ${VM_REPO_CMD} & if exist ${VM_REPO_CMD} (echo HARD-FAIL: pre-clean could not delete ${VM_REPO_CMD} 1>&2 & exit 1) else exit 0\""
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
+  "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}' | Out-Null; exit 0\""
 
 # Push strategy: prefer rsync (faster diff over the wire) and fall back to
 # `scp -r` per top-level entry if rsync isn't available locally or fails.
