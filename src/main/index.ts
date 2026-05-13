@@ -313,12 +313,19 @@ app.whenReady().then(() => {
       };
     }
 
-    // T-03-01-03: spawnSync with a 15 s timeout — protects against an R
-    // process that hangs deserialising a corrupt .rds.
+    // T-03-01-03: spawnSync with a 30 s timeout — protects against an R
+    // process that hangs deserialising a corrupt .rds. Original budget was
+    // 15s, but rc4 clean-VM smoke (calib-cleanvm, 8 GB Win10 19045) showed
+    // cold-start Rscript + readRDS of the two ~1.5 MB Stan .rds files
+    // reliably takes ~10s standalone and ~16s during Electron app startup
+    // when the renderer is concurrently initializing. 30s leaves headroom
+    // for slower hardware (e.g. spinning disks) while still catching
+    // legitimate hangs from corrupt .rds files (which loop forever, not
+    // for 30s).
     const result = spawnSync(
       rscriptPath,
       [probeScript, seqcalib, seqcalibMmat],
-      { encoding: "utf8", timeout: 15000 },
+      { encoding: "utf8", timeout: 30000 },
     );
 
     if (result.status === 0 && (result.stdout ?? "").includes("OK")) {
