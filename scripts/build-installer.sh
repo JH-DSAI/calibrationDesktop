@@ -409,6 +409,17 @@ echo "### STEP 10 — VM: electron-builder --win nsis (NSIS installer compose)"
 # its .blockmap (electron-builder writes the blockmap LAST), declare success
 # when both are stable for 20 s, and forcibly kill the node tree.
 EXE_NAME="VA-Calibration-Desktop-Setup-0.1.0.exe"
+# Ensure dist/ exists on the VM before electron-builder runs. The cmd.exe
+# redirect below writes eb.log to ${VM_REPO_PS}/dist/, but dist/ is in the
+# rsync/tar push exclusion list AND the rc4 Step 2a hardening (cmd rmdir
+# /s /q) wipes the whole calibrationDesktop/ tree on the VM. So after a
+# clean rebuild, dist/ does not exist when this Start-Process runs. cmd.exe
+# tries to open the redirect target, fails (parent dir missing), and exits
+# before npx can even invoke electron-builder. The polling loop then spins
+# for 30 min waiting for an .exe that will never appear. Fix: explicitly
+# mkdir dist before the Start-Process.
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
+  "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}/dist' | Out-Null\""
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"\$env:VACAL_COMMIT_SHA='${COMMIT_SHA}'; \$env:VACAL_BUILD_TIMESTAMP='${BUILD_TIMESTAMP}'; Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','cd /d ${VM_REPO_PS} && npx electron-builder --win nsis --config electron-builder.yml > ${VM_REPO_PS}\\dist\\eb.log 2>&1' -WindowStyle Hidden\""
 echo "    Launched electron-builder in background; polling for ${EXE_NAME}..."
 
