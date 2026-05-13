@@ -77,7 +77,19 @@ PINNED_PKGS <- c(
   #   HARD_DEPS walk does not pick it up.
   "MCMCpack",
   "foreach",
-  "fansi"
+  "fansi",
+  # rstan Suggests chain (surfaced by clean-VM smoke at post-MCMC diagnostic
+  # step). Belt-and-suspenders with the package_dependencies() closure
+  # walk: if the closure call fails for any reason, these are still
+  # installed explicitly.
+  "knitr",
+  "xfun",
+  "evaluate",
+  "highr",
+  "yaml",
+  "stringi",
+  "stringr",
+  "digest"
 )
 
 cat("=== install-pinned-r-library.R starting ===\n")
@@ -144,7 +156,7 @@ closure_pkgs <- tryCatch({
   seeds <- c(PINNED_PKGS, "vacalibration", "knitr")  # vacalibration is github-only, but we let
                                                       # package_dependencies fall back to NULL for it
   walked <- tools::package_dependencies(
-    pkgs       = seeds,
+    packages   = seeds,
     db         = avail,
     which      = c("Depends", "Imports", "LinkingTo", "Suggests"),
     recursive  = TRUE
