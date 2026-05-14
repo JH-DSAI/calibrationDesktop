@@ -90,7 +90,16 @@ export default function ProgressView(): JSX.Element {
 
   const displayAlgo: AlgoDisplay = useMemo(() => {
     if (!currentJob) return "EAVA";
-    return ALGO_DISPLAY[currentJob.jobJson.params.algorithm];
+    // Phase 4: params.algorithm is now Algorithm | Algorithm[]. In single mode
+    // it is a scalar; in ensemble mode it is an array. The Progress view title
+    // uses "ensemble" for multi-algorithm jobs (D-18). For single mode the
+    // ALGO_DISPLAY lookup is unchanged.
+    const algo = currentJob.jobJson.params.algorithm;
+    if (Array.isArray(algo)) {
+      // Ensemble mode — D-18: title shows "ensemble", not algorithm names.
+      return "ensemble";
+    }
+    return ALGO_DISPLAY[algo];
   }, [currentJob]);
 
   // Re-derive the active phase from the latest progress event so we know

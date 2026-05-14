@@ -12,6 +12,10 @@
  *
  * Do not add `unknown` fallbacks, optional escape hatches, or `Record<string, unknown>` here.
  * If a worker contract changes, raise it as a Phase 1 deviation and re-plan.
+ *
+ * Phase 4 (D-09, D-12, D-16): JobJson widens algorithm + csv_path; NdjsonEvent gains
+ * optional `algorithm` field; ResultJson.per_algorithm widens null -> Record. Phase 2
+ * single-algorithm JSON shapes remain valid at every widened type.
  */
 
 // ---------------------------------------------------------------------------
@@ -39,13 +43,22 @@ export type Country =
 export type MissmatType = "prior" | "fixed";
 
 export interface JobInput {
-  csv_path: string;
+  /**
+   * SINGLE mode: absolute path string.
+   * ENSEMBLE mode (D-12): named map keyed by lowercased algorithm. EVERY entry in
+   * `params.algorithm` (when it is an array) MUST have a corresponding entry here.
+   */
+  csv_path: string | Partial<Record<Algorithm, string>>;
   id_column: string;
   cause_column: string;
 }
 
 export interface JobParams {
-  algorithm: Algorithm;
+  /**
+   * SINGLE mode: a single Algorithm (Phase 2 form writes a scalar).
+   * ENSEMBLE mode (D-12): a length-2-or-3 sorted-alphabetical array of unique Algorithms.
+   */
+  algorithm: Algorithm | Algorithm[];
   age_group: AgeGroup;
   country: Country;
   missmat_type: MissmatType;
@@ -88,6 +101,8 @@ export interface ProgressEvent {
   iter?: number;
   /** Forward-compat: total MCMC iterations for the current run. */
   total_iter?: number;
+  /** Set only on per-algorithm events (data-prep, cause-mapping) in ensemble mode. */
+  algorithm?: Algorithm;
 }
 
 export interface DoneEvent {
@@ -103,6 +118,8 @@ export interface ErrorEvent {
   phase?: NdjsonPhase;
   message: string;
   timestamp: string;
+  /** Set only on per-algorithm error events (csv-validation, vacalibration matrix miss) in ensemble mode. */
+  algorithm?: Algorithm;
 }
 
 /** Discriminated union — narrow on `event.type`. */
@@ -122,6 +139,17 @@ export interface MisclassMatrixEntry {
   va_causes: string[];
 }
 
+/**
+ * Per-algorithm CSMF block, populated only when `ensemble: true`. Each map
+ * is keyed by broad cause and mirrors the top-level Phase-1 CSMF fields.
+ */
+export interface EnsemblePerAlgoEntry {
+  uncalibrated_csmf:   Record<string, number>;
+  calibrated_csmf:     Record<string, number>;
+  calibrated_ci_lower: Record<string, number>;
+  calibrated_ci_upper: Record<string, number>;
+}
+
 export interface ResultJson {
   n_records: number;
   /** Always an array, even at length 1 (Phase 4 ensemble populates length ≥ 2). */
@@ -134,13 +162,21 @@ export interface ResultJson {
   calibrated_csmf: Record<string, number>;
   calibrated_ci_lower: Record<string, number>;
   calibrated_ci_upper: Record<string, number>;
-  /** `null` in Phase 2; populated by Phase 4 ensemble. */
-  per_algorithm: null;
+  /**
+   * `null` in single mode (Phase 2 invariant). In ensemble mode, a Record keyed
+   * by `Algorithm` containing the per-algorithm CSMF block (D-04). The renderer
+   * narrows on `result.ensemble` to choose the layout (accordion vs single chart).
+   */
+  per_algorithm: null | Record<Algorithm, EnsemblePerAlgoEntry>;
   /** Keyed by algorithm name (lowercase). One entry per algorithm in `algorithm[]`. */
   misclassification_matrix: Record<string, MisclassMatrixEntry>;
   cause_display_names: Record<string, string>;
   cause_order: string[];
-  /** Map of artifact role → filename inside the job dir. Keys: `summary`, `plot`, `misclass_<algo>`. */
+  /**
+   * Map of artifact role → filename inside the job dir. Single-mode keys:
+   * `summary`, `plot`, `misclass_<algo>` (one entry). Ensemble keys (D-16):
+   * `summary`, `plot`, plus one `misclass_<algo>` per algorithm in the job.
+   */
   files: Record<string, string>;
 }
 

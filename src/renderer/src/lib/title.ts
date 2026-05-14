@@ -16,8 +16,12 @@
 /** Idle title — also reverts to this on view change away from Progress. */
 export const IDLE_TITLE = "VA-Calibration Desktop";
 
-/** Uppercase display names for the three algorithms — used in the running title. */
-export type AlgoDisplay = "EAVA" | "InSilicoVA" | "InterVA";
+/**
+ * Display token used in the running window title.
+ * Single-mode: one of the three capitalized algorithm labels.
+ * Ensemble mode (D-18): the literal "ensemble" ("Running ensemble (iter 2500 / 5000)").
+ */
+export type AlgoDisplay = "EAVA" | "InSilicoVA" | "InterVA" | "ensemble";
 
 /**
  * `VA-Calibration Desktop — Running InSilicoVA (iter 2500 / 5000)`
