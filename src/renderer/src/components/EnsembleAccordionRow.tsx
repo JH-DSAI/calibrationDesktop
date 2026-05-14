@@ -120,8 +120,17 @@ export function EnsembleAccordionRow({
   }
 
   // Build per-algo rows only when we have a result (defensive: the parent
-  // ResultsView always guards, but be safe).
-  const rows: CompareRow[] = result ? buildPerAlgoCompareRows(result, algo) : [];
+  // ResultsView always guards, but be safe). Guard against missing/null
+  // per_algorithm data (e.g., older worker build or partial result) — a throw
+  // here would crash the whole React render tree.
+  let rows: CompareRow[] = [];
+  if (result) {
+    try {
+      rows = buildPerAlgoCompareRows(result, algo);
+    } catch {
+      // per_algorithm data missing for this algo — render empty chart
+    }
+  }
 
   // Chevron rotation: CSS transform, not Framer Motion (UI-SPEC motion contract).
   const chevronStyle: React.CSSProperties = {
