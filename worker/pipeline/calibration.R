@@ -298,8 +298,11 @@ run_ensemble_calibration <- function(job, csv_dfs, emitter) {
     new_causes <- cm$cause_order[!cm$cause_order %in% cause_order_union]
     cause_order_union <- c(cause_order_union, new_causes)
 
-    # Union of display names (later entries overwrite same keys — same name across algos is the common case)
-    display_names_union <- c(display_names_union, cm$display_names)
+    # Union of display names — deduplicated by named-list merge so duplicate
+    # keys (same cause name appearing in multiple algos) are collapsed to one
+    # entry. c() would produce duplicate keys; this assignment overwrites the
+    # previous value for the same key, keeping the last-occurrence entry.
+    display_names_union[names(cm$display_names)] <- cm$display_names
   }
 
   # -------------------------------------------------------------------
