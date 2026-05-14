@@ -541,32 +541,22 @@ async function runTests() {
 
   // ------------------------------------------------------------------
   // Test 5: Unknown algorithm key
+  // validateCsvSources is the sole validation gate for algorithm keys
+  // (createJob trusts that the IPC handler has already called it).
   // ------------------------------------------------------------------
   try {
-    const userDataDir = makeUserDataDir();
     const csvSourcePaths = { foo: csvEava };
-    const jobJson = {
-      input: { csv_path: csvSourcePaths, id_column: "ID", cause_column: "cause" },
-      params: { algorithm: ["eava"], age_group: "neonate", country: "Mozambique", missmat_type: "prior", nMCMC: 100, nBurn: 50, nThin: 1 },
-      output_dir: "",
-    };
 
-    let threw = null;
-    try {
-      await mgr.createJob(jobJson, csvSourcePaths, null);
-    } catch (e) {
-      threw = e;
-    }
+    // validateCsvSources is exposed via _internal for unit-test use
+    const result = mgr.validateCsvSources(csvSourcePaths);
 
-    assert(threw !== null, "createJob must reject unknown algorithm key");
-    assert(threw instanceof Error);
+    assert(!result.ok, "validateCsvSources must reject unknown algorithm key");
     assert(
-      threw.message.includes("Unknown algorithm key in csvSourcePaths."),
-      `error must say "Unknown algorithm key in csvSourcePaths.", got: ${threw.message}`,
+      result.reason.includes("Unknown algorithm key in csvSourcePaths."),
+      `reason must contain frozen wording, got: ${result.reason}`,
     );
 
-    rmSync(userDataDir, { recursive: true, force: true });
-    pass("Test 5 (unknown algorithm key): rejected with frozen wording");
+    pass("Test 5 (unknown algorithm key): validateCsvSources rejects with frozen wording");
   } catch (e) {
     fail("Test 5 (unknown algorithm key)", e);
   }
