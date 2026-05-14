@@ -3,7 +3,8 @@
  *
  * Holds: current job record, current result, the cumulative array of parsed
  * ndjson progress events, latest MCMC progress tick, the optional file-list
- * surface for the Results view, and the active top-bar view.
+ * surface for the Results view, the active top-bar view, and the Phase 5
+ * job history surface (D-19).
  *
  * IMPORTANT: form state for the New Job view lives in component-local
  * `useState` per D-11. Do not add form fields here.
@@ -18,14 +19,16 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
+  JobHistoryEntry,
   JobRecord,
+  JobStatus,
   NdjsonEvent,
   ResultFileMeta,
   ResultJson,
 } from "@shared/contracts";
 
-/** The three top-level views — keyed by the literal in `currentView`. */
-export type AppView = "new-job" | "progress" | "results";
+/** The four top-level views — keyed by the literal in `currentView`. */
+export type AppView = "new-job" | "progress" | "results" | "history";
 
 /** Latest parsed MCMC progress tick. Updated only when phase === "vacalibration". */
 export interface McmcProgress {
@@ -51,6 +54,28 @@ export interface AppState {
   currentResultFiles: ResultFileMeta[] | null;
   mcmcProgress: McmcProgress | null;
 
+  // ----- Phase 5 D-19: History slots -----
+  /** Full unfiltered list returned by history:list IPC. */
+  historyEntries: JobHistoryEntry[];
+  /** Active filter chip. "all" means no filter applied. */
+  historyFilter: JobStatus | "all";
+  /** Sort column + direction. Default: createdAt desc (newest first) per D-06. */
+  historySort: { column: "createdAt" | "status" | "mode"; direction: "asc" | "desc" };
+  /** True while history:list IPC is in flight. */
+  historyLoading: boolean;
+  /**
+   * Non-null when a history:list (or history:openFolder inside the error banner)
+   * call fails. Cleared by clearHistoryError().
+   */
+  historyError: string | null;
+  /**
+   * Paired with historyError per UI-SPEC §"Error Rendering Rules".
+   * Set to the jobId that triggered a history:reopen failure so the error banner
+   * can offer an "Open folder" ghost button for that specific job. null for
+   * generic fetch errors where no jobId is known.
+   */
+  historyErrorJobId: string | null;
+
   // ----- actions -----
   setView: (v: AppView) => void;
   setCurrentJob: (j: JobRecord | null) => void;
@@ -62,6 +87,20 @@ export interface AppState {
   setMcmcProgress: (p: McmcProgress | null) => void;
   /** Reset everything that's job-scoped — called before starting a new run. */
   resetForNewJob: () => void;
+
+  // ----- Phase 5 D-19: History actions -----
+  setHistoryEntries: (entries: JobHistoryEntry[]) => void;
+  setHistoryFilter: (filter: JobStatus | "all") => void;
+  setHistorySort: (sort: { column: "createdAt" | "status" | "mode"; direction: "asc" | "desc" }) => void;
+  setHistoryLoading: (loading: boolean) => void;
+  setHistoryError: (error: string | null) => void;
+  setHistoryErrorJobId: (jobId: string | null) => void;
+  /**
+   * Clears BOTH historyError and historyErrorJobId to null in a single update.
+   * Always use this for the "Try again" / "Show all" reset paths so the paired
+   * slots stay consistent (UI-SPEC §"Error Rendering Rules").
+   */
+  clearHistoryError: () => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -71,6 +110,14 @@ export const useAppStore = create<AppState>()((set) => ({
   result: null,
   currentResultFiles: null,
   mcmcProgress: null,
+
+  // Phase 5 D-19 history slot defaults
+  historyEntries: [],
+  historyFilter: "all",
+  historySort: { column: "createdAt", direction: "desc" },
+  historyLoading: false,
+  historyError: null,
+  historyErrorJobId: null,
 
   setView: (v) => set({ currentView: v }),
   setCurrentJob: (j) => set({ currentJob: j }),
@@ -92,7 +139,17 @@ export const useAppStore = create<AppState>()((set) => ({
       result: null,
       currentResultFiles: null,
       mcmcProgress: null,
+      // Phase 5 D-24 — history slots persist across new jobs.
     }),
+
+  // Phase 5 D-19 history setters
+  setHistoryEntries: (entries) => set({ historyEntries: entries }),
+  setHistoryFilter: (filter) => set({ historyFilter: filter }),
+  setHistorySort: (sort) => set({ historySort: sort }),
+  setHistoryLoading: (loading) => set({ historyLoading: loading }),
+  setHistoryError: (error) => set({ historyError: error }),
+  setHistoryErrorJobId: (jobId) => set({ historyErrorJobId: jobId }),
+  clearHistoryError: () => set({ historyError: null, historyErrorJobId: null }),
 }));
 
 /**
@@ -101,6 +158,7 @@ export const useAppStore = create<AppState>()((set) => ({
  *   - new-job  is always enabled.
  *   - progress is enabled iff a job has been started (`currentJob !== null`).
  *   - results  is enabled iff `result.json` has been loaded (`result !== null`).
+ *   - history  is always enabled (no enablement gate — the empty state handles zero-jobs).
  */
 export const useTabsEnabled = (): {
   newJob: boolean;
