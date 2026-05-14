@@ -131,7 +131,7 @@ The Reopen action button uses the **secondary button style** (white bg, gray-200
 | `cancelled` | amber-50 `#FFFBEB` | amber-700 `#B45309` | amber-300 `#FCD34D` | `AlertTriangle` amber-500 | Same cancelled palette as Cancelled banner in Phase 2 |
 | `failed` | red-50 `#FEF2F2` | red-700 `#B91C1C` | red-300 `#FCA5A5` | `AlertCircle` red-500 | Same failed palette as error banner in Phase 2 |
 
-Badge anatomy: `[icon 12px] [status label]` with 4px (`gap-1`) icon-to-text gap. Padding: 2px top/bottom, 8px left/right (`px-2 py-0.5`). `radius-full`. Min-width: none (let content drive). Badge height: 20px.
+Badge anatomy: `[icon 12px] [status label]` with 4px (`gap-1`) icon-to-text gap. Padding: 4px top/bottom, 8px left/right (`px-2 py-1`). `radius-full`. Min-width: none (let content drive). Badge height: 20px.
 
 ---
 
