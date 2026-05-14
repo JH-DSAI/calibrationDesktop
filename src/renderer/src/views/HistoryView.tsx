@@ -205,7 +205,11 @@ export function HistoryView(): JSX.Element {
     setDeleteCandidate(null);
 
     // Optimistic UI: remove row before IPC resolves (T-05-03-04 mitigation).
-    setHistoryEntries(historyEntries.filter((e) => e.jobId !== entry.jobId));
+    // Use the store's current value at dispatch time to avoid a stale-closure
+    // race where a concurrent history:refetch push has already replaced the
+    // historyEntries snapshot captured by this useCallback (WR-02 fix).
+    const currentEntries = useAppStore.getState().historyEntries;
+    setHistoryEntries(currentEntries.filter((e) => e.jobId !== entry.jobId));
 
     const res = await window.api.history.delete(entry.jobId);
 
@@ -230,7 +234,6 @@ export function HistoryView(): JSX.Element {
     }
   }, [
     deleteCandidate,
-    historyEntries,
     setHistoryEntries,
     setHistoryError,
     setHistoryErrorJobId,
