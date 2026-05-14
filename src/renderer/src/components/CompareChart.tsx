@@ -135,9 +135,10 @@ export function CompareChart({ rows, height = 320 }: CompareChartProps): JSX.Ele
   // name) — XAxis still applies our `truncateLabel` formatter on top.
   const data = rows.map((row) => ({
     ...row,
-    // Recharts ErrorBar expects [low, high] absolute bounds when passing a
-    // two-element array via dataKey="ci". The CompareRow already carries
-    // this tuple — no transformation needed.
+    // row.ci is already [errorBelow, errorAbove] offset tuple (Recharts semantics):
+    // ci[0] = calibrated - ciLow, ci[1] = ciHigh - calibrated.
+    // Built in results-transform.ts buildCompareRows / buildPerAlgoCompareRows.
+    // Do NOT convert to absolute bounds here — Recharts ErrorBar expects offsets.
   }));
 
   return (
