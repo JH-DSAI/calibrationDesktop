@@ -17,6 +17,7 @@
     "test:results-transform": "node tests/renderer/test-results-transform.mjs",
     "test:ensemble-results-transform": "node tests/renderer/test-ensemble-results-transform.mjs",
     "test:ensemble-manager": "node tests/main/test-ensemble-manager.mjs",
+    "test:history-scanner": "node tests/main/test-history-scanner.mjs",
     "dist:win": "electron-builder --win nsis --config electron-builder.yml",
     "dist:win:dir": "electron-builder --win dir --config electron-builder.yml",
     "postinstall": "node scripts/copy-fonts.cjs"
