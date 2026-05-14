@@ -325,6 +325,29 @@ export function validateForm(state: FormState): ValidationResult {
     // 4. Shared fields (age_group, country, missmat_type, MCMC params).
     validateSharedFields(state, errors);
 
+    // 5. Column name consistency: all uploaded CSVs must share the same
+    // id_column and cause_column. The worker uses a single pair for every
+    // CSV read (job.input.id_column / cause_column), so differing column
+    // names across algorithm CSVs will cause the worker to error on the
+    // second file. Surface this at validation time with a clear message.
+    const algosWithHeaders = state.algorithms.filter(
+      (a) => state.csvIdColumnsByAlgo[a] !== undefined,
+    );
+    if (algosWithHeaders.length >= 2) {
+      const firstAlgoForCheck = algosWithHeaders[0]!;
+      const refId = state.csvIdColumnsByAlgo[firstAlgoForCheck] ?? "ID";
+      const refCause = state.csvCauseColumnsByAlgo[firstAlgoForCheck] ?? "cause";
+      const mismatch = algosWithHeaders.slice(1).some(
+        (a) =>
+          (state.csvIdColumnsByAlgo[a] ?? "ID") !== refId ||
+          (state.csvCauseColumnsByAlgo[a] ?? "cause") !== refCause,
+      );
+      if (mismatch) {
+        errors.csvPaths =
+          "All algorithm CSV files must use the same ID and cause column names.";
+      }
+    }
+
     const valid = Object.keys(errors).length === 0;
     if (!valid) {
       return { valid, errors };
