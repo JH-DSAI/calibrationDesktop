@@ -22,6 +22,19 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion, useReducedMotion } from "framer-motion";
 import { formatSizeMB } from "@/lib/history-format";
+import { FROZEN_STRINGS } from "@shared/frozen-strings";
+
+// Split the frozen string into Dialog.Title (first sentence) and
+// Dialog.Description (second sentence). The registry value is the
+// canonical source of truth for this wording (D-15).
+const [DELETE_HEADING, DELETE_BODY] = (() => {
+  const parts = FROZEN_STRINGS.history_delete_confirm.split(". ", 2);
+  // Restore the period stripped by split when it is not the final segment.
+  return [
+    parts[0] !== undefined && parts[1] !== undefined ? parts[0] + "." : (parts[0] ?? ""),
+    parts[1] ?? "",
+  ] as [string, string];
+})();
 
 interface DeleteConfirmModalProps {
   open: boolean;
@@ -93,10 +106,10 @@ export function DeleteConfirmModal({
             className="fixed left-1/2 top-1/2 z-50 w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-8 shadow-lg"
           >
             <Dialog.Title className="font-display text-lg font-semibold leading-snug text-gray-900">
-              Delete this job?
+              {DELETE_HEADING}
             </Dialog.Title>
             <Dialog.Description className="mt-2 font-sans text-sm font-normal text-gray-700">
-              This will permanently remove the job directory and all of its files.
+              {DELETE_BODY}
             </Dialog.Description>
             {sizeBytes > 0 ? (
               <p className="mt-2 text-xs text-gray-500">
