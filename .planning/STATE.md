@@ -3,10 +3,10 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase-3-smoke-passed-rc5
-stopped_at: Phase 3 smoke PASS — rc5 signed off on calib-cleanvm; Phase 4 ready to queue
-last_updated: "2026-05-14T00:00:00.000Z"
+stopped_at: Phase 4 UI-SPEC approved
+last_updated: "2026-05-14T15:42:21.247Z"
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 3
   total_plans: 21
   completed_plans: 21
@@ -145,8 +145,8 @@ Phase 3 clean-VM smoke signed off on calib-cleanvm 2026-05-14 against rc5 (commi
 ## Last Session
 
 - **Timestamp:** 2026-05-14T (session resumed via /gsd-resume-work)
-- **Stopped at:** Phase 3 rc5 smoke PASS — Phase 4 ready to plan; rc6 observations captured
-- **Resume file:** .planning/phases/04-ensemble-mode/04-CONTEXT.md (gathered 2026-05-13, smart-discuss complete, all 4 gray areas resolved)
+- **Stopped at:** Phase 4 UI-SPEC approved
+- **Resume file:** .planning/phases/04-ensemble-mode/04-UI-SPEC.md
 - **Next gate:** Run `/gsd-plan-phase 4` to break Ensemble Mode (WORK-05 worker + UI-06 renderer) into plans. CONTEXT.md exists, so plan-phase can proceed without re-discussing.
 
 ### Pending Todos (2)
