@@ -18,6 +18,7 @@
  * everything from one place.
  */
 import type {
+  Algorithm,
   JobJson,
   NdjsonEvent,
   ResultFileMeta,
@@ -50,11 +51,12 @@ export interface JobProgressPayload {
 
 /**
  * Kick off a calibration job. Main copies the CSV(s) and spawns the worker.
- * Single mode: pass a string path. Ensemble mode (Phase 4): pass a Record<algo, path>.
+ * Single mode: pass a string path. Ensemble mode (Phase 4): pass a
+ * Record<Algorithm, string> mapping each selected algorithm to its CSV path.
  */
 export async function startJob(
   jobJson: JobJson,
-  csvSourcePaths: string | Record<string, string>,
+  csvSourcePaths: string | Record<Algorithm, string>,
 ): Promise<StartJobResult> {
   return window.api.job.start(jobJson, csvSourcePaths);
 }
