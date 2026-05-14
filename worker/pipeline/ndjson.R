@@ -36,16 +36,22 @@ ndjson_open <- function(log_path) {
 
 #' Emit one ndjson event to stdout AND the log file (if open).
 #'
-#' @param emitter  Object returned by ndjson_open().
-#' @param type     One of "progress", "done", "error", "warn".
-#' @param phase    One of the NDJSON_VALID_PHASES values.
-#' @param message  Human-readable English string (aggregate counts only — JOB-07).
+#' @param emitter   Object returned by ndjson_open().
+#' @param type      One of "progress", "done", "error", "warn".
+#' @param phase     One of the NDJSON_VALID_PHASES values.
+#' @param message   Human-readable English string (aggregate counts only — JOB-07).
+#' @param algorithm Optional character(1) — when non-NULL and nzchar(), adds an
+#'   `algorithm` sibling key to the emitted JSON event (D-09, Phase 4 ensemble).
+#'   When NULL (the default), the field is ABSENT from the emitted line, preserving
+#'   the exact Phase 1 4-key schema for all single-algorithm callers.
+#'   Allowed values: "eava", "insilicova", "interva" (Phase 4 allowlist).
+#'   Phase 1 callers pass no value — the field is absent (forward-compatible per D-09).
 #'
 #' Writes one JSON line to stdout via writeLines()+flush() so Phase 2 sees
 #' streaming output, not a buffered dump (DESIGN.md §3.6.1 contract).
 #' If emitter$con is non-NULL, also writes to the log file.
 #' NEVER writes to stderr (stderr is reserved for fatal exit messages per Plan 01).
-ndjson_emit <- function(emitter, type, phase, message) {
+ndjson_emit <- function(emitter, type, phase, message, algorithm = NULL) {
   # Validate type and phase against fixed allowlists (T-02-02 mitigation)
   if (!type %in% NDJSON_VALID_TYPES) {
     stop(paste0("ndjson_emit: invalid type '", type,
@@ -56,13 +62,18 @@ ndjson_emit <- function(emitter, type, phase, message) {
                 "'. Must be one of: ", paste(NDJSON_VALID_PHASES, collapse = ", ")))
   }
 
-  # Build the event — EXACTLY 4 keys in canonical order (DESIGN.md §3.6.1)
+  # Build the event — 4 keys in canonical order (DESIGN.md §3.6.1); an optional
+  # 5th key `algorithm` is added for Phase 4 per-algorithm cause-mapping events
+  # (D-09). The field is absent when algorithm is NULL (Phase 1 shape preserved).
   event <- list(
     type      = type,
     phase     = phase,
     message   = message,
     timestamp = iso8601_now()
   )
+  if (!is.null(algorithm) && is.character(algorithm) && length(algorithm) == 1L && nzchar(algorithm)) {
+    event[["algorithm"]] <- algorithm
+  }
 
   # Serialize — auto_unbox=TRUE so scalars appear as strings, not arrays
   # (Phase 2's TypeScript parser depends on scalar serialization — DESIGN.md §3.6.1)
