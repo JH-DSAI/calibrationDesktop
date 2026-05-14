@@ -19,7 +19,8 @@ export const IDLE_TITLE = "VA-Calibration Desktop";
 /**
  * Display token used in the running window title.
  * Single-mode: one of the three capitalized algorithm labels.
- * Ensemble mode (D-18): the literal "ensemble" ("Running ensemble (iter 2500 / 5000)").
+ * Ensemble mode (D-18): see {@link runningEnsembleTitle} — the literal word
+ * "ensemble" is used in the title rather than algorithm names.
  */
 export type AlgoDisplay = "EAVA" | "InSilicoVA" | "InterVA" | "ensemble";
 
@@ -37,6 +38,30 @@ export function formatRunningTitle(
     "VA-Calibration Desktop — Running " +
     algo +
     " (iter " +
+    String(iter) +
+    " / " +
+    String(total) +
+    ")"
+  );
+}
+
+/**
+ * `VA-Calibration Desktop — Running ensemble (iter 2500 / 5000)`
+ *
+ * Per UI-SPEC §Surface 3 / CONTEXT D-18. "ensemble" is lowercase —
+ * the algorithm names are intentionally NOT enumerated in the title
+ * because 3 algorithm names plus iter count exceeds reasonable title
+ * length on Windows taskbar tooltips.
+ */
+export function runningEnsembleTitle({
+  iter,
+  total,
+}: {
+  iter: number;
+  total: number;
+}): string {
+  return (
+    "VA-Calibration Desktop — Running ensemble (iter " +
     String(iter) +
     " / " +
     String(total) +

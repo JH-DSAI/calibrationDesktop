@@ -39,6 +39,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { NdjsonEvent } from "@shared/contracts";
+import { ALGO_DISPLAY } from "@/lib/algo-display";
 
 const MAX_LOG_LINES = 5000;
 
@@ -46,6 +47,33 @@ const MAX_LOG_LINES = 5000;
 // at runtime when `cancelLine` is non-null.
 //   "Cancelled by user."
 const CANCEL_LITERAL = "Cancelled by user.";
+
+/**
+ * Format a log-line message with an optional per-algorithm prefix.
+ *
+ * Per UI-SPEC §Surface 3 / CONTEXT D-09 — when a progress event carries an
+ * `algorithm` field (set only on per-algorithm events: data-prep,
+ * cause-mapping in ensemble mode), prepend `[<ALGO_UPPERCASE>] ` to the
+ * message text:
+ *
+ *   `[EAVA] Mapping 15 causes to 6 broad causes`
+ *   `[INSILICOVA] Mapping 15 causes to 6 broad causes`
+ *   `[INTERVA] Mapping 15 causes to 6 broad causes`
+ *
+ * For single-mode events (no `algorithm` field) the message is returned
+ * unchanged (Phase 2 byte-identical behavior).
+ *
+ * No CSS color differentiation per algorithm (UI-SPEC: "No color difference").
+ */
+function formatMessageWithAlgoPrefix(event: NdjsonEvent): string {
+  // Per UI-SPEC §Surface 3 / CONTEXT D-09 — when a progress event carries an
+  // algorithm field, prepend `[<ALGO_UPPERCASE>] ` to the message text.
+  if (event.type === "progress" && event.algorithm) {
+    const upper = ALGO_DISPLAY[event.algorithm].toUpperCase();
+    return "[" + upper + "] " + event.message;
+  }
+  return event.message;
+}
 
 interface LogContainerProps {
   events: NdjsonEvent[];
@@ -144,7 +172,7 @@ export function LogContainer({
               {"phase" in event && event.phase ? event.phase : "-"}
             </span>
             {"  "}
-            <span>{event.message}</span>
+            <span>{formatMessageWithAlgoPrefix(event)}</span>
           </div>
         ))}
         {cancelLine !== null ? (

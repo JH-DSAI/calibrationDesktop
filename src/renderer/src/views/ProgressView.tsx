@@ -44,6 +44,7 @@ import {
   formatDoneTitle,
   formatFailedTitle,
   formatRunningTitle,
+  runningEnsembleTitle,        // NEW — D-18 ensemble running title
   setWindowTitle,
   type AlgoDisplay,
 } from "../lib/title";
@@ -90,14 +91,15 @@ export default function ProgressView(): JSX.Element {
 
   const displayAlgo: AlgoDisplay = useMemo(() => {
     if (!currentJob) return "EAVA";
-    // Phase 4: params.algorithm is now Algorithm | Algorithm[]. In single mode
-    // it is a scalar; in ensemble mode it is an array. The Progress view title
-    // uses "ensemble" for multi-algorithm jobs (D-18). For single mode the
-    // ALGO_DISPLAY lookup is unchanged.
     const algo = currentJob.jobJson.params.algorithm;
+    // Post-04-03: JobParams.algorithm widens to Algorithm | Algorithm[]. The
+    // displayAlgo slot is single-mode-only (Phase 2 single-mode running title).
+    // For ensemble (array), fall back to the first algorithm's display name;
+    // the title call-site routes to runningEnsembleTitle instead so this
+    // fallback is never actually rendered as the title.
     if (Array.isArray(algo)) {
-      // Ensemble mode — D-18: title shows "ensemble", not algorithm names.
-      return "ensemble";
+      const first = algo[0];
+      return first != null ? ALGO_DISPLAY[first] : "EAVA";
     }
     return ALGO_DISPLAY[algo];
   }, [currentJob]);
@@ -136,14 +138,23 @@ export default function ProgressView(): JSX.Element {
     fetchingResult.current = false;
     const unsubscribeStore = driveStoreFromProgress(currentJob.id);
 
+    // Compute stable isEnsemble flag to route title formatter (D-18).
+    const isEnsemble = Array.isArray(currentJob.jobJson.params.algorithm);
+
     const unsubscribeLocal = subscribeProgress(currentJob.id, (event) => {
       if (event.type === "progress") {
         if (event.phase === "vacalibration") {
           const parsed = parseMcmcProgress(event);
           if (parsed) {
-            setWindowTitle(
-              formatRunningTitle(displayAlgo, parsed.iter, parsed.total),
-            );
+            if (isEnsemble) {
+              setWindowTitle(
+                runningEnsembleTitle({ iter: parsed.iter, total: parsed.total }),
+              );
+            } else {
+              setWindowTitle(
+                formatRunningTitle(displayAlgo, parsed.iter, parsed.total),
+              );
+            }
           }
         }
         return;
