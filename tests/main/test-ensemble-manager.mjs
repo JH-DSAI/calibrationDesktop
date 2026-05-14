@@ -522,8 +522,17 @@ async function runTests() {
       `error message must contain frozen wording, got: ${threw.message}`,
     );
 
-    // No input_<algo>.csv files should be created (job dir may or may not exist)
-    // since the validation is per-file, the job dir might not yet exist
+    // Assert that no job directory was created: the 50 MB stat loop runs
+    // before ensureJobDir() so no ghost dirs should exist after rejection.
+    const jobsDir = path.join(userDataDir, "jobs");
+    if (existsSync(jobsDir)) {
+      assert.equal(
+        readdirSync(jobsDir).length,
+        0,
+        "No job dir should exist after 50 MB rejection",
+      );
+    }
+
     rmSync(userDataDir, { recursive: true, force: true });
     pass("Test 4 (50 MB cap per file): rejected with frozen wording");
   } catch (e) {
