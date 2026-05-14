@@ -3,19 +3,20 @@
  *
  * Two options:
  *   - "Single algorithm" (default, value="single", enabled).
- *   - "Ensemble"         (value="ensemble", DISABLED in Phase 2, with helper
- *                          text "Available in a future release.").
+ *   - "Ensemble"         (value="ensemble", ENABLED in Phase 4 — the disabled
+ *                          attribute and "Available in a future release." helper
+ *                          text have been removed; Ensemble is a regular radio
+ *                          peer to Single algorithm per plan 04-04).
  *
- * Rationale: CONTEXT.md `<deferred>` says the Phase-2 form should keep the
+ * Rationale: CONTEXT.md `<deferred>` said the Phase-2 form should keep the
  * Ensemble seam visible (greyed) so Phase 4 can light it up by removing the
  * disabled attribute and wiring multi-file upload — no schema restructuring
- * is required.
+ * is required. Phase 4 (plan 04-04) delivers on that seam.
  *
  * UI-10: every literal here is English.
  *
  * Grep contract (B-4 acceptance gates):
  *   grep -q '"Single algorithm"' src/renderer/src/forms/ModeRadio.tsx
- *   grep -q 'disabled' src/renderer/src/forms/ModeRadio.tsx
  */
 import { RadioGroup } from "@/components/ui/RadioGroup";
 import type { Mode } from "@/forms/new-job-schema";
@@ -37,12 +38,7 @@ export function ModeRadio({ value, onChange }: ModeRadioProps): JSX.Element {
         onChange={(v) => onChange(v as Mode)}
         options={[
           { label: "Single algorithm", value: "single" },
-          {
-            label: "Ensemble",
-            value: "ensemble",
-            disabled: true,
-            helperText: "Available in a future release.",
-          },
+          { label: "Ensemble", value: "ensemble" },
         ]}
       />
     </fieldset>

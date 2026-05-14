@@ -14,7 +14,7 @@
  *   - errors.nBurn   verbatim = "Burn-in must be smaller than total MCMC iterations."
  *   - errors.nThin   verbatim = "Thinning interval must be at least 1."
  *   - Fully-populated valid state → valid && !("mode" in jobJson)       (B-4)
- *   - mode === "ensemble" → errors.mode === "Ensemble mode is not yet available."
+ *   - mode === "ensemble" + algorithms=[] → ensemble error (Phase 4: Ensemble is now valid)
  *
  * Run: node tests/renderer/test-new-job-schema.mjs
  */
@@ -75,12 +75,12 @@ export type Country =
 export type MissmatType = "prior" | "fixed";
 
 export interface JobInput {
-  csv_path: string;
+  csv_path: string | Partial<Record<Algorithm, string>>;
   id_column: string;
   cause_column: string;
 }
 export interface JobParams {
-  algorithm: Algorithm;
+  algorithm: Algorithm | Algorithm[];
   age_group: AgeGroup;
   country: Country;
   missmat_type: MissmatType;
@@ -213,12 +213,16 @@ function runTests() {
     "jobJson must not include a `mode` key (Phase 1 D-03 contract)",
   );
 
-  // -- Case 7: mode = "ensemble" → invalid with a specific error.
+  // -- Case 7: mode = "ensemble" with no algorithms → ensemble branch error
+  // (Phase 4: Ensemble is now a valid mode; the error is about missing algorithms,
+  // not an "unavailable" guard. DEFAULT_FORM_STATE.algorithms is [] so this
+  // triggers the < 2 algorithms error from DESIGN.md §8.2).
   const ensembleRes = validateForm({ ...okState, mode: "ensemble" });
   assert.equal(ensembleRes.valid, false);
   assert.equal(
-    ensembleRes.errors.mode,
-    "Ensemble mode is not yet available.",
+    ensembleRes.errors.algorithms,
+    "Ensemble calibration requires at least two algorithms.",
+    "ensemble with 0 algorithms must fire §8.2 verbatim",
   );
 
   // -- Case 8: csvRowErrors non-empty → invalid even if everything else ok.
