@@ -4,13 +4,13 @@ milestone: v1.0
 milestone_name: milestone
 status: phase-3-smoke-passed-rc5
 stopped_at: Phase 4 UI-SPEC approved
-last_updated: "2026-05-14T15:42:21.247Z"
+last_updated: "2026-05-14T16:16:34.375Z"
 progress:
   total_phases: 6
   completed_phases: 3
-  total_plans: 21
+  total_plans: 27
   completed_plans: 21
-  percent: 100
+  percent: 78
 ---
 
 # Project State
@@ -25,7 +25,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 **Source-of-truth design document:** `DESIGN.md` (repo root) — authoritative for architecture, contracts, error wording, packaging, infrastructure
 
 **Core value:** Public health researchers can calibrate VA outputs on Windows, offline, without writing R.
-**Current focus:** Phase 01 — r-worker-cli-on-windows
+**Current focus:** Phase 04 — Ensemble Mode
 
 ## Active Milestone
 
