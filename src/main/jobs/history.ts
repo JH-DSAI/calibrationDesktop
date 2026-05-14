@@ -452,17 +452,19 @@ export function registerHistoryIpc(): void {
 
   ipcMain.handle(
     IPC.historyReopen,
-    async (_e, args: { jobId: string }) => reopenJob(args.jobId),
+    async (_e, args: { jobId?: string } | null | undefined) =>
+      reopenJob(args?.jobId ?? ""),
   );
 
   ipcMain.handle(
     IPC.historyDelete,
-    async (_e, args: { jobId: string }) =>
-      deleteJob(args.jobId, { liveJobId: getRunningJobId() }),
+    async (_e, args: { jobId?: string } | null | undefined) =>
+      deleteJob(args?.jobId ?? "", { liveJobId: getRunningJobId() }),
   );
 
   ipcMain.handle(
     IPC.historyOpenFolder,
-    async (_e, args: { jobId: string }) => openJobFolder(args.jobId),
+    async (_e, args: { jobId?: string } | null | undefined) =>
+      openJobFolder(args?.jobId ?? ""),
   );
 }
