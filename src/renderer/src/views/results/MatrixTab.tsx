@@ -110,8 +110,12 @@ export function MatrixTab(): JSX.Element | null {
 
   // --- ENSEMBLE mode (Phase 4 — D-06) ---
   const algos = (result.algorithm as Algorithm[]).slice().sort();
+  // Defensive: algos should never be empty in ensemble mode, but if result
+  // is corrupted, render nothing instead of falling back to a hardcoded "eava"
+  // which would throw buildMatrixRows (crash the render tree).
+  if (algos.length === 0) return null;
   // Determine the active sub-tab: use state if set, otherwise the first algo.
-  const currentAlgo: Algorithm = activeAlgo ?? algos[0] ?? "eava";
+  const currentAlgo: Algorithm = activeAlgo ?? algos[0]!;
 
   const view = buildMatrixRows(result, currentAlgo);
   const caption =
