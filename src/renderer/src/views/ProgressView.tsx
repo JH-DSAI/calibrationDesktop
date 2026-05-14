@@ -106,7 +106,6 @@ export default function ProgressView(): JSX.Element {
   const reopenedTerminalStatus = useAppStore((s) => s.reopenedTerminalStatus);
 
   const [status, setStatus] = useState<ViewStatus>("running");
-  const [lastErrorMessage, setLastErrorMessage] = useState<string>("");
   const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
   const fetchingResult = useRef<boolean>(false);
 
@@ -143,15 +142,31 @@ export default function ProgressView(): JSX.Element {
     return null;
   }, [progressEvents]);
 
+  // Live-mode error message captured imperatively from the subscribeProgress
+  // handler (see useEffect below). Unused in reopen mode.
+  const [liveErrorMessage, setLiveErrorMessage] = useState<string>("");
+
+  // Derive lastErrorMessage in the render path to avoid the stale-closure
+  // problem that arises when reading `progressEvents` inside a useEffect whose
+  // dependency array does not include `progressEvents` (CR-01 fix).
+  // In reopen mode: scan pre-hydrated progressEvents for the last error event.
+  // In live mode: use the imperatively-captured liveErrorMessage from the IPC handler.
+  const lastErrorMessage = useMemo(() => {
+    if (reopenedJobId !== null) {
+      const lastErr = [...progressEvents].reverse().find((e) => e.type === "error");
+      return lastErr?.message ?? "";
+    }
+    return liveErrorMessage;
+  }, [reopenedJobId, progressEvents, liveErrorMessage]);
+
   // Subscribe to the IPC stream on mount. Two subscribers:
   //   1. driveStoreFromProgress — keeps progressEvents + mcmcProgress in sync.
   //   2. local handler — window title, status transitions, fetchResult, error msg.
   // BL-01 — Reset view-local state when currentJob changes (consecutive runs).
-  // `status`, `lastErrorMessage`, and `fetchingResult` are component-local; if
-  // the view stays mounted across a Run→Progress→Done→New-job→Run loop, stale
-  // values from the previous run would leak into the new one (banner shown
-  // until first event; fetchResult silently blocked because `fetchingResult`
-  // is still true).
+  // `status` and `fetchingResult` are component-local; if the view stays mounted
+  // across a Run→Progress→Done→New-job→Run loop, stale values from the previous
+  // run would leak into the new one (banner shown until first event; fetchResult
+  // silently blocked because `fetchingResult` is still true).
   //
   // Phase 5 Plan 03: In reopen mode (reopenedJobId !== null), skip IPC
   // subscription and derive status from reopenedTerminalStatus instead.
@@ -159,15 +174,14 @@ export default function ProgressView(): JSX.Element {
     // Reopen mode — terminal log replay, no IPC subscription needed.
     if (reopenedJobId !== null) {
       setStatus(reopenedTerminalStatus === "failed" ? "failed" : "cancelled");
-      // Derive lastErrorMessage from pre-hydrated progressEvents for FailedBanner.
-      const lastErr = [...progressEvents].reverse().find((e) => e.type === "error");
-      setLastErrorMessage(lastErr?.message ?? "");
+      // lastErrorMessage is now derived in the render path (useMemo above),
+      // so no setLastErrorMessage call is needed here.
       return;
     }
 
     if (!currentJob) return;
     setStatus("running");
-    setLastErrorMessage("");
+    setLiveErrorMessage("");
     fetchingResult.current = false;
     const unsubscribeStore = driveStoreFromProgress(currentJob.id);
 
@@ -210,7 +224,7 @@ export default function ProgressView(): JSX.Element {
       }
       // type === "error"
       setStatus("failed");
-      setLastErrorMessage(event.message);
+      setLiveErrorMessage(event.message);
       setWindowTitle(formatFailedTitle());
     });
 
