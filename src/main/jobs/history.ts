@@ -260,11 +260,14 @@ async function classifyByLogTail(logPath: string): Promise<JobStatus> {
     const parser = createNdjsonParser();
     const events = parser.feed(raw);
     parser.end();
-    // Find the last event
+    // Find the last terminal event. A "done" event without a result.json
+    // (this function is only called when resultExists is false) indicates
+    // a job that wrote a done event but never produced result.json — treat
+    // it as failed rather than returning "done" without a result (WR-01).
     for (let i = events.length - 1; i >= 0; i--) {
       const ev = events[i];
       if (ev !== undefined && ev.type === "error") return "failed";
-      if (ev !== undefined && ev.type === "done") return "done";
+      if (ev !== undefined && ev.type === "done") return "failed";
     }
   } catch {
     // Can't read log → treat as orphan
