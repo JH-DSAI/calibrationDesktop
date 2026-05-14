@@ -12,6 +12,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test:renderer-schema": "node tests/renderer/test-new-job-schema.mjs",
+    "test:renderer-schema-ensemble": "node tests/renderer/test-new-job-schema-ensemble.mjs",
     "test:progress-helpers": "node tests/renderer/test-progress-helpers.mjs",
     "test:results-transform": "node tests/renderer/test-results-transform.mjs",
     "test:ensemble-results-transform": "node tests/renderer/test-ensemble-results-transform.mjs",
