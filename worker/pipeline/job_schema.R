@@ -166,7 +166,9 @@ validate_job <- function(job) {
     # --- 1. algorithm vector: must be character, length 2-3 ---------------
     algorithm_vec <- NULL
 
-    if (length(algorithm_raw) < 2L) {
+    if (is.null(algorithm_raw) || !is.character(algorithm_raw)) {
+      add_error("job.json: 'params.algorithm' is required and must be a non-empty string array.")
+    } else if (length(algorithm_raw) < 2L) {
       add_error(frozen_error("ensemble_needs_two_algos"))
     } else if (length(algorithm_raw) > 3L) {
       add_error("job.json: 'params.algorithm' may not contain more than 3 algorithms.")
