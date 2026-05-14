@@ -204,6 +204,23 @@ Plans:
 
 ---
 
+## Backlog
+
+Unsequenced ideas captured for future planning. Promote with `/gsd-review-backlog`.
+
+### Phase 999.1: Reconsider JRE jlink trim or W-2 size lock (BACKLOG)
+
+**Goal:** [Captured for future planning]
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+**Context:** Phase 3 rc5 smoke Test 8 on calib-cleanvm (2026-05-14) measured the unpacked install footprint at **1022 MB**, well above the W-2 lock estimate of 670 ± 50 MB recorded in 03-04. Root cause: the bundled Microsoft OpenJDK 17 distribution is a **JDK**, not a JRE — its unpacked size is ~302 MB, not the ~180 MB W-2 assumed. v1 internal release accepted this as an OBSERVATION (not BLOCKING) on the rationale that rc5 still ships within reach for internal users. For the **v2 external release**, the size budget should be revisited: either (a) flip the `$UseJlink` toggle preserved in `prepare-jre.ps1` to trim the JDK down to a runtime-only image, or (b) update W-2 to reflect that full-JDK is the supported shape and adjust the lock estimate accordingly. Either decision affects download size and SmartScreen friction for external users. Decision is NOT urgent for v1 internal pilot.
+
+---
+
 ## v2 Roadmap (Not in this milestone)
 
 Tracked separately. After v1 internal validation, the external-release milestone will cover:

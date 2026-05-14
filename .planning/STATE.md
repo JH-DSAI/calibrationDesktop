@@ -144,10 +144,19 @@ Phase 3 clean-VM smoke signed off on calib-cleanvm 2026-05-14 against rc5 (commi
 
 ## Last Session
 
-- **Timestamp:** 2026-05-13T (session resumed; rc3 smoke surfaced regression)
-- **Stopped at:** Phase 5 context gathered
-- **Resume file:** .planning/phases/05-job-history/05-CONTEXT.md
-- **Next gate:** rc4 work — Task #11 (investigate base-pkg regression on calib-win01), Task #12 (HARD-FAIL gates in prepare-r-runtime.ps1 + build-installer.sh), Task #13 (rebuild + re-smoke). After rc4 passes Test 2, complete Tests 3-8, sign off PKG-03/04/05/UI-08, then queue `/gsd-plan-phase 4` (Ensemble Mode).
+- **Timestamp:** 2026-05-14T (session resumed via /gsd-resume-work)
+- **Stopped at:** Phase 3 rc5 smoke PASS — Phase 4 ready to plan; rc6 observations captured
+- **Resume file:** .planning/phases/04-ensemble-mode/04-CONTEXT.md (gathered 2026-05-13, smart-discuss complete, all 4 gray areas resolved)
+- **Next gate:** Run `/gsd-plan-phase 4` to break Ensemble Mode (WORK-05 worker + UI-06 renderer) into plans. CONTEXT.md exists, so plan-phase can proceed without re-discussing.
+
+### Pending Todos (2)
+
+- `.planning/todos/pending/2026-05-14-fix-java-home-diagnostics-fallback.md` — rc6 #21 — 1-line fix at src/main/index.ts:451
+- `.planning/todos/pending/2026-05-14-add-startup-loading-screen-until-probes-settle.md` — rc6 #22 — gate shell render on probe completion
+
+### Backlog (v2)
+
+- ROADMAP.md Phase 999.1 — Reconsider JRE jlink trim or W-2 size lock (Phase 3 Test 8 footprint observation #23)
 
 ---
 *Last updated: 2026-05-12 after 03-07 completion (Phase 3 Wave 3 complete: all 7 plans executed; human-verify gates remain OPEN — manual build via scripts/build-installer.sh + manual smoke via scripts/smoke/phase-03-clean-vm.md).*
