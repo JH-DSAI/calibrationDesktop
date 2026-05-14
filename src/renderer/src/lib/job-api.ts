@@ -48,12 +48,15 @@ export interface JobProgressPayload {
   event: NdjsonEvent;
 }
 
-/** Kick off a calibration job. Main copies the CSV and spawns the worker. */
+/**
+ * Kick off a calibration job. Main copies the CSV(s) and spawns the worker.
+ * Single mode: pass a string path. Ensemble mode (Phase 4): pass a Record<algo, path>.
+ */
 export async function startJob(
   jobJson: JobJson,
-  csvSourcePath: string,
+  csvSourcePaths: string | Record<string, string>,
 ): Promise<StartJobResult> {
-  return window.api.job.start(jobJson, csvSourcePath);
+  return window.api.job.start(jobJson, csvSourcePaths);
 }
 
 /** Cancel a running job (SIGTERM → 3 s grace → SIGKILL). */

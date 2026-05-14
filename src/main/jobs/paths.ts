@@ -11,6 +11,7 @@
  */
 import path from "node:path";
 import fs from "node:fs";
+import type { Algorithm } from "@shared/contracts";
 
 let cachedUserDataDir: string | null = null;
 
@@ -43,9 +44,18 @@ export function jobDir(jobId: string): string {
   return path.join(jobsRoot(), jobId);
 }
 
-/** Copied-CSV path inside a job dir (D-13). */
+/** Copied-CSV path inside a job dir (D-13) — single-mode only. */
 export function inputCsvPath(jobId: string): string {
   return path.join(jobDir(jobId), "input.csv");
+}
+
+/**
+ * Per-algorithm CSV path inside a job dir for ensemble mode (D-14).
+ * Returns `<jobDir>/input_<algo>.csv`.
+ * Do NOT use for single-mode jobs — use `inputCsvPath()` instead.
+ */
+export function inputCsvPathForAlgo(jobId: string, algo: Algorithm): string {
+  return path.join(jobDir(jobId), `input_${algo}.csv`);
 }
 
 /** Job-request JSON written by the manager before spawning the worker. */

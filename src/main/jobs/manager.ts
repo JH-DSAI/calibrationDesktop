@@ -16,6 +16,9 @@
  *     escape the job dir.
  *   - T-03-05 — cancel logs both SIGTERM-requested and SIGKILL-forceful
  *     entries; final status flips on the child's `exit` event.
+ *   - T-04-03-* — per-algo CSV copy preserves T-03-04 input-validation
+ *     invariants per (algo, path) entry; loop ordering is alphabetical so
+ *     the on-disk job.json matches 04-01's normalized algorithm vector ordering.
  */
 import { ipcMain, BrowserWindow, type WebContents } from "electron";
 import fs from "node:fs/promises";
@@ -26,6 +29,7 @@ import type { WorkerChild } from "./spawn";
 import { mainLogger } from "../logging";
 import { IPC } from "@shared/ipc-channels";
 import type {
+  Algorithm,
   JobJson,
   JobStatus,
   NdjsonEvent,
@@ -34,6 +38,7 @@ import type {
 import {
   ensureJobDir,
   inputCsvPath,
+  inputCsvPathForAlgo,
   jobDir as resolveJobDir,
   jobJsonPath,
 } from "./paths";
@@ -85,6 +90,45 @@ function validateCsvSourcePath(raw: unknown): string | null {
   return raw;
 }
 
+/** Allowlist of valid algorithm keys for the ensemble CSV source map. */
+const VALID_ALGO_KEYS: ReadonlySet<string> = new Set(["eava", "insilicova", "interva"]);
+
+/**
+ * Validate the unified csvSourcePaths argument accepted by the IPC handler.
+ * Dispatches to the existing string check for single mode, or validates the
+ * record shape for ensemble mode (T-04-03-01).
+ *
+ * JOB-07 safe: returns ok/reason without logging any path values.
+ */
+function validateCsvSources(
+  raw: unknown,
+): { ok: true; value: string | Record<Algorithm, string> } | { ok: false; reason: string } {
+  if (typeof raw === "string") {
+    const valid = validateCsvSourcePath(raw);
+    if (valid === null) {
+      return { ok: false, reason: "csvSourcePaths must be a non-empty absolute path string" };
+    }
+    return { ok: true, value: valid };
+  }
+  if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    const keys = Object.keys(rec);
+    if (keys.length === 0) {
+      return { ok: false, reason: "csvSourcePaths record must have at least one entry" };
+    }
+    for (const key of keys) {
+      if (!VALID_ALGO_KEYS.has(key)) {
+        return { ok: false, reason: "Unknown algorithm key in csvSourcePaths." };
+      }
+      if (validateCsvSourcePath(rec[key]) === null) {
+        return { ok: false, reason: `csvSourcePaths[${key}] must be a non-empty absolute path string` };
+      }
+    }
+    return { ok: true, value: rec as Record<Algorithm, string> };
+  }
+  return { ok: false, reason: "csvSourcePaths must be a string or a record of algorithm -> path" };
+}
+
 interface JobEntry {
   status: JobStatus;
   child: WorkerChild | null;
@@ -96,87 +140,203 @@ interface JobEntry {
 const jobs = new Map<string, JobEntry>();
 
 /**
- * Allocate a new job: validate the CSV source, copy it into the job dir,
+ * Allocate a new job: validate the CSV source(s), copy into the job dir,
  * rewrite jobJson.input.csv_path + jobJson.output_dir, write job.json, and  // JOB-07
  * record an in-memory entry. Does NOT spawn the worker (startJob does).
+ *
+ * In single mode: copies one CSV to <jobDir>/input.csv (Phase 2 contract, byte-identical).
+ * In ensemble mode: copies N CSVs to <jobDir>/input_<algo>.csv (D-14); rewrites
+ *   jobJson.input.csv_path as a Record<Algorithm, string> keyed by algo (D-12).
  *
  * Throws on validation failure — IPC handler translates to {ok:false,error}.
  */
 async function createJob(
   jobJson: JobJson,
-  csvSourcePath: string,
+  csvSourcePaths: string | Record<Algorithm, string>,
   webContents: WebContents | null,
 ): Promise<{ jobId: string; jobDir: string }> {
-  // T-03-01 — generate jobId server-side; renderer never provides it.
-  const jobId = randomUUID();
-  if (!UUID_RE.test(jobId)) {
-    // This should never trip — crypto.randomUUID is v4.
-    throw new Error(`Generated jobId failed UUID validation: ${jobId}`);
-  }
-
-  const jobDir = resolveJobDir(jobId);
-  ensureJobDir(jobId);
-
-  // T-03-04 — verify the source CSV is a real, readable file before copy.
-  // WR-13: also enforce the 50 MB size cap. The renderer-side preflight only
-  // covers drag-drop; Browse-selected files would otherwise bypass the limit.
-  try {
-    const st = await fs.stat(csvSourcePath);
-    if (!st.isFile()) {
-      throw new Error("CSV path is not a file");
+  if (typeof csvSourcePaths === "string") {
+    // -----------------------------------------------------------------------
+    // SINGLE mode (Phase 2 path — byte-identical behavior)
+    // -----------------------------------------------------------------------
+    // T-03-01 — generate jobId server-side; renderer never provides it.
+    const jobId = randomUUID();
+    if (!UUID_RE.test(jobId)) {
+      throw new Error(`Generated jobId failed UUID validation: ${jobId}`);
     }
-    if (st.size > MAX_CSV_BYTES) {
-      // Frozen English message — matches the renderer preflight wording style.
-      throw new Error("File exceeds the 50 MB preflight limit.");
+
+    const jobDir = resolveJobDir(jobId);
+    ensureJobDir(jobId);
+
+    // T-03-04 — verify the source CSV is a real, readable file before copy.
+    // WR-13: also enforce the 50 MB size cap. The renderer-side preflight only
+    // covers drag-drop; Browse-selected files would otherwise bypass the limit.
+    try {
+      const st = await fs.stat(csvSourcePaths);
+      if (!st.isFile()) {
+        throw new Error("CSV path is not a file");
+      }
+      if (st.size > MAX_CSV_BYTES) {
+        throw new Error("File exceeds the 50 MB preflight limit.");
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Surface the basename only — not the absolute path (JOB-07).
+      throw new Error(`CSV file not found or not readable: ${msg}`);
     }
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e);
-    // Surface the basename only — not the absolute path (JOB-07).
-    // Note: we do NOT log csv_path to mainLogger here — we surface the user-  // JOB-07
-    // facing message in the thrown error string only.
-    throw new Error(`CSV file not found or not readable: ${msg}`);
+
+    await fs.copyFile(csvSourcePaths, inputCsvPath(jobId));
+
+    // Rewrite the job-json shape to point at the in-job CSV copy.
+    const normalized: JobJson = {
+      ...jobJson,
+      input: {
+        ...jobJson.input,
+        csv_path: inputCsvPath(jobId), // JOB-07: in-job path, never logged
+      },
+      output_dir: jobDir,
+    };
+
+    await fs.writeFile(
+      jobJsonPath(jobId),
+      JSON.stringify(normalized, null, 2),
+      "utf8",
+    );
+
+    // JOB-07 — log only non-PII params. NEVER include csv_path / rows.
+    mainLogger.info("job-created", {
+      jobId,
+      algorithm: jobJson.params.algorithm,
+      age_group: jobJson.params.age_group,
+      country: jobJson.params.country,
+      missmat_type: jobJson.params.missmat_type,
+      nMCMC: jobJson.params.nMCMC,
+      nBurn: jobJson.params.nBurn,
+      nThin: jobJson.params.nThin,
+    });
+
+    jobs.set(jobId, {
+      status: "pending",
+      child: null,
+      webContents,
+      sawTerminalEvent: false,
+    });
+
+    return { jobId, jobDir };
+
+  } else {
+    // -----------------------------------------------------------------------
+    // ENSEMBLE mode (Phase 4 — D-14 multi-CSV copy)
+    // -----------------------------------------------------------------------
+
+    // T-04-03-01 — validate record shape (keys must be algorithm allowlist;
+    // values must be non-empty absolute strings). validateCsvSources() already
+    // did the structural check; here we re-confirm it's a plain object with
+    // at least one key. JOB-07: no csv_path values in any log.
+    if (csvSourcePaths === null || typeof csvSourcePaths !== "object") {
+      throw new Error("CSV source paths are required and must be a map of algorithm -> absolute path.");
+    }
+
+    const keys = Object.keys(csvSourcePaths);
+    if (keys.length === 0) {
+      throw new Error("CSV source paths are required and must be a map of algorithm -> absolute path.");
+    }
+
+    for (const key of keys) {
+      if (!VALID_ALGO_KEYS.has(key)) {
+        throw new Error("Unknown algorithm key in csvSourcePaths.");
+      }
+      const sourcePath = (csvSourcePaths as Record<string, string>)[key];
+      if (validateCsvSourcePath(sourcePath) === null) {
+        mainLogger.warn("job-start-rejected", {
+          reason: `csvSourcePaths[${key}] must be a non-empty absolute path string`,
+        });
+        throw new Error("CSV source path is required and must be an absolute path.");
+      }
+    }
+
+    // T-04-03-03 — per-file 50 MB cap (defense-in-depth; D-14 copies each file).
+    for (const key of keys) {
+      const sourcePath = (csvSourcePaths as Record<string, string>)[key];
+      try {
+        const st = await fs.stat(sourcePath);
+        if (!st.isFile()) {
+          throw new Error(`CSV path for ${key} is not a file`);
+        }
+        if (st.size > MAX_CSV_BYTES) {
+          throw new Error("File exceeds the 50 MB preflight limit.");
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // Surface basename only (JOB-07); key is safe (algorithm name).
+        throw new Error(`CSV file not found or not readable: ${path.basename((csvSourcePaths as Record<string, string>)[key])} (${msg})`);
+      }
+    }
+
+    // All preflights passed — allocate job dir.
+    const jobId = randomUUID();
+    if (!UUID_RE.test(jobId)) {
+      throw new Error(`Generated jobId failed UUID validation: ${jobId}`);
+    }
+    const jobDir = resolveJobDir(jobId);
+    ensureJobDir(jobId);
+
+    // Copy each CSV in alphabetical key order so the on-disk artifacts match
+    // 04-01's normalized algorithm ordering (D-14).
+    const sortedAlgos = (Object.keys(csvSourcePaths).sort()) as Algorithm[];
+    for (const algo of sortedAlgos) {
+      const sourcePath = (csvSourcePaths as Record<Algorithm, string>)[algo];
+      await fs.copyFile(sourcePath, inputCsvPathForAlgo(jobId, algo));
+    }
+
+    // Rewrite jobJson: csv_path as a record of algo -> in-job path (D-12).
+    const csvPathRecord: Partial<Record<Algorithm, string>> = {};
+    for (const algo of sortedAlgos) {
+      csvPathRecord[algo] = inputCsvPathForAlgo(jobId, algo);
+    }
+
+    const normalized: JobJson = {
+      ...jobJson,
+      input: {
+        ...jobJson.input,
+        csv_path: csvPathRecord, // JOB-07: in-job paths, never logged
+      },
+      params: {
+        ...jobJson.params,
+        algorithm: sortedAlgos,
+      },
+      output_dir: jobDir,
+    };
+
+    await fs.writeFile(
+      jobJsonPath(jobId),
+      JSON.stringify(normalized, null, 2),
+      "utf8",
+    );
+
+    // T-04-03-02 / JOB-07 — log only non-PII params + mode discriminator.
+    // NEVER include csv_path values or any user-CSV content.
+    mainLogger.info("job-created", {
+      jobId,
+      algorithm: sortedAlgos,
+      age_group: jobJson.params.age_group,
+      country: jobJson.params.country,
+      missmat_type: jobJson.params.missmat_type,
+      nMCMC: jobJson.params.nMCMC,
+      nBurn: jobJson.params.nBurn,
+      nThin: jobJson.params.nThin,
+      mode: "ensemble",
+    });
+
+    jobs.set(jobId, {
+      status: "pending",
+      child: null,
+      webContents,
+      sawTerminalEvent: false,
+    });
+
+    return { jobId, jobDir };
   }
-
-  await fs.copyFile(csvSourcePath, inputCsvPath(jobId));
-
-  // Rewrite the job-json shape to point at the in-job CSV copy and write
-  // the canonical job.json. The worker (Phase 1) re-reads csv_path from   // JOB-07
-  // this file — never from any other source.
-  const normalized: JobJson = {
-    ...jobJson,
-    input: {
-      ...jobJson.input,
-      csv_path: inputCsvPath(jobId), // JOB-07: this is the in-job CSV copy, never logged
-    },
-    output_dir: jobDir,
-  };
-
-  await fs.writeFile(
-    jobJsonPath(jobId),
-    JSON.stringify(normalized, null, 2),
-    "utf8",
-  );
-
-  // JOB-07 — log only non-PII params. NEVER include csv_path / rows.
-  mainLogger.info("job-created", {
-    jobId,
-    algorithm: jobJson.params.algorithm,
-    age_group: jobJson.params.age_group,
-    country: jobJson.params.country,
-    missmat_type: jobJson.params.missmat_type,
-    nMCMC: jobJson.params.nMCMC,
-    nBurn: jobJson.params.nBurn,
-    nThin: jobJson.params.nThin,
-  });
-
-  jobs.set(jobId, {
-    status: "pending",
-    child: null,
-    webContents,
-    sawTerminalEvent: false,
-  });
-
-  return { jobId, jobDir };
 }
 
 /**
@@ -324,21 +484,18 @@ export function registerJobIpc(): void {
     IPC.jobStart,
     async (
       e,
-      args: { jobJson: JobJson; csvSourcePath: string },
+      args: { jobJson: JobJson; csvSourcePaths: string | Record<Algorithm, string> },
     ): Promise<
       | { ok: true; jobId: string; jobDir: string }
       | { ok: false; error: string }
     > => {
-      // WR-04 — reject non-string / empty / relative csvSourcePath inputs
-      // BEFORE createJob() runs. The legitimate renderer-side producers
-      // (shell:resolve-sample-path, shell:show-open-dialog) always emit
-      // non-empty absolute strings. JOB-07: log only the reason, not the
-      // raw value (which could be user-CSV-derived in a regressed renderer).
-      const csvSourcePath = validateCsvSourcePath(args?.csvSourcePath);
-      if (csvSourcePath === null) {
-        mainLogger.warn("job-start-rejected", {
-          reason: "csvSourcePath must be a non-empty absolute path string",
-        });
+      // WR-04 — reject invalid csvSourcePaths inputs BEFORE createJob() runs.
+      // The unified field replaces the Phase 2 `csvSourcePath` (singular) arg.
+      // Legitimate renderer-side producers always emit non-empty absolute paths.
+      // JOB-07: log only the reason, not the raw value.
+      const validation = validateCsvSources(args?.csvSourcePaths);
+      if (!validation.ok) {
+        mainLogger.warn("job-start-rejected", { reason: validation.reason });
         return {
           ok: false,
           error: "CSV source path is required and must be an absolute path.",
@@ -347,7 +504,7 @@ export function registerJobIpc(): void {
       try {
         const { jobId, jobDir } = await createJob(
           args.jobJson,
-          csvSourcePath,
+          validation.value,
           e.sender,
         );
         const started = startJob(jobId);
@@ -377,4 +534,6 @@ export const _internal = {
   jobs,
   UUID_RE,
   BrowserWindow,
+  createJob,
+  validateCsvSources,
 };

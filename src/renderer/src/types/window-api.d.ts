@@ -116,7 +116,8 @@ export interface ShellApi {
 }
 
 export interface JobApi {
-  start(jobJson: JobJson, csvSourcePath: string): Promise<JobStartResult>;
+  /** Single mode: string path. Ensemble mode (D-14): Record<algo, absolutePath>. */
+  start(jobJson: JobJson, csvSourcePaths: string | Record<string, string>): Promise<JobStartResult>;
   cancel(jobId: string): Promise<JobCancelResult>;
   result(jobId: string): Promise<JobResultResult>;
   onProgress(handler: (payload: JobProgressPayload) => void): () => void;

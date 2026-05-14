@@ -130,8 +130,12 @@ export interface ShellApi {
 }
 
 export interface JobApi {
-  /** Start a calibration job. Main copies the CSV, writes job.json, spawns Rscript. */
-  start(jobJson: JobJson, csvSourcePath: string): Promise<JobStartResult>;
+  /**
+   * Start a calibration job. Main copies the CSV(s), writes job.json, spawns Rscript.
+   * Single mode: csvSourcePaths is a string (absolute path to the user's CSV).
+   * Ensemble mode (Phase 4 D-14): csvSourcePaths is a Record<algo, absolutePath>.
+   */
+  start(jobJson: JobJson, csvSourcePaths: string | Record<string, string>): Promise<JobStartResult>;
   /** Cancel a running job. SIGTERM → 3 s grace → SIGKILL. */
   cancel(jobId: string): Promise<JobCancelResult>;
   /** Read result.json + file metadata for a completed job. */

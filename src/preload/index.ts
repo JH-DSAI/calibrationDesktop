@@ -257,11 +257,11 @@ const api = {
      */
     async start(
       jobJson: JobJson,
-      csvSourcePath: string,
+      csvSourcePaths: string | Record<string, string>,
     ): Promise<JobStartResult> {
       return (await ipcRenderer.invoke(IPC.jobStart, {
         jobJson,
-        csvSourcePath,
+        csvSourcePaths,
       })) as JobStartResult;
     },
 
