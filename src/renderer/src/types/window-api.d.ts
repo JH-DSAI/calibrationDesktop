@@ -7,8 +7,10 @@
  * shape here. Keep it in sync with `src/preload/index.d.ts`.
  */
 import type {
+  JobHistoryEntry,
   JobJson,
   NdjsonEvent,
+  ReopenResult,
   ResultFileMeta,
   ResultJson,
 } from "@shared/contracts";
@@ -123,9 +125,32 @@ export interface JobApi {
   onProgress(handler: (payload: JobProgressPayload) => void): () => void;
 }
 
+/**
+ * Phase 5 plan 05-01 — Job History IPC surface (D-17).
+ * Exposed as `window.api.history.*` via the preload bridge.
+ * Keep in sync with `src/preload/index.d.ts`.
+ */
+export interface HistoryApi {
+  /** List all job directories as JobHistoryEntry[], sorted by createdAt desc (D-06). */
+  list(args?: { liveJobId?: string | null }): Promise<JobHistoryEntry[]>;
+  /** Load artifacts for a past job (D-10 status-aware navigation). */
+  reopen(jobId: string): Promise<ReopenResult>;
+  /** Permanently delete the job directory (D-23 — no Recycle Bin). */
+  delete(jobId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Open the job directory in the OS file manager (D-16 — shell.openPath). */
+  openFolder(jobId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /**
+   * Subscribe to the `history:refetch` push event from main (D-19).
+   * Returns an unsubscribe function — call on component unmount.
+   */
+  onRefetch(handler: (payload: { jobId: string }) => void): () => void;
+}
+
 export interface RendererApi {
   shell: ShellApi;
   job: JobApi;
+  /** Phase 5 plan 05-01 — Job History surface (D-17). */
+  history: HistoryApi;
 }
 
 declare global {

@@ -1,8 +1,10 @@
 /**
  * ViewSwitcher — renders the currently-selected view (new-job / progress /
- * results) from `useAppStore`, wrapped in Framer Motion `<AnimatePresence>`
- * for the cross-view transition (UI-SPEC §Motion Contract item 1: opacity +
- * y 6, 250ms standard).
+ * results / history) from `useAppStore`, wrapped in Framer Motion
+ * `<AnimatePresence>` for the cross-view transition (UI-SPEC §Motion Contract
+ * item 1: opacity + y 6, 250ms standard).
+ *
+ * Phase 5 (D-18): Added `view === "history"` branch rendering `<HistoryView />`.
  *
  * ============================================================================
  *  FROZEN AFTER PLAN 02-02 (B-2 parallel-safety contract).
@@ -21,6 +23,7 @@ import { useAppStore } from "../store";
 import NewJobView from "../views/NewJobView";
 import ProgressView from "../views/ProgressView";
 import ResultsView from "../views/ResultsView";
+import HistoryView from "../views/HistoryView";
 
 export function ViewSwitcher(): JSX.Element {
   const view = useAppStore((s) => s.currentView);
@@ -69,6 +72,19 @@ export function ViewSwitcher(): JSX.Element {
           aria-labelledby="tab-results"
         >
           <ResultsView />
+        </motion.div>
+      ) : null}
+      {view === "history" ? (
+        <motion.div
+          key="history"
+          initial={{ opacity: 0, y: yIn }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: yIn }}
+          transition={{ duration, ease }}
+          role="tabpanel"
+          aria-labelledby="tab-history"
+        >
+          <HistoryView />
         </motion.div>
       ) : null}
     </AnimatePresence>

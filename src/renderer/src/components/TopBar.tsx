@@ -12,6 +12,9 @@
  * nav tabs opens the AboutDialog. AboutDialog ownership is local state here
  * because it is purely UI state (no store key needed).
  *
+ * Phase 5 (D-18): 4th tab "History" added — always enabled; the empty state
+ * handles the zero-jobs case (no enablement gate needed).
+ *
  * ARIA: role="tablist" with an aria-label so screen readers can identify
  * the navigation surface (UI-SPEC Accessibility / ARIA labels).
  */
@@ -21,10 +24,12 @@ import { Tab } from "./Tab";
 import { Button } from "@/components/ui/Button";
 import { AboutDialog } from "@/components/AboutDialog";
 
+// Phase 5 D-18 — History tab is always enabled; the empty state handles zero-jobs.
 const TABS: ReadonlyArray<{ id: string; key: AppView; label: string }> = [
   { id: "tab-new-job", key: "new-job", label: "New job" },
   { id: "tab-progress", key: "progress", label: "Progress" },
   { id: "tab-results", key: "results", label: "Results" },
+  { id: "tab-history", key: "history", label: "History" },
 ];
 
 export function TopBar(): JSX.Element {
