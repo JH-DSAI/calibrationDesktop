@@ -122,8 +122,22 @@ export interface ErrorEvent {
   algorithm?: Algorithm;
 }
 
+/**
+ * Non-fatal warning event emitted by the R worker (e.g., plot_vacalib fallback
+ * warnings in calibration.R). These are forwarded to the renderer via job:progress.
+ * The R worker's NDJSON_VALID_TYPES allowlist includes "warn" (ndjson.R line 7).
+ */
+export interface WarnEvent {
+  type: "warn";
+  phase: NdjsonPhase;
+  message: string;
+  timestamp: string;
+  /** Set only on per-algorithm warn events in ensemble mode. */
+  algorithm?: Algorithm;
+}
+
 /** Discriminated union — narrow on `event.type`. */
-export type NdjsonEvent = ProgressEvent | DoneEvent | ErrorEvent;
+export type NdjsonEvent = ProgressEvent | DoneEvent | ErrorEvent | WarnEvent;
 
 // ---------------------------------------------------------------------------
 // ResultJson — output contract from worker. Exactly 14 keys; per Phase 1 D-12,
