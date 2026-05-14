@@ -398,6 +398,17 @@ function startJob(
                 };
           entry.webContents.send(IPC.jobProgress, { jobId, event: synthetic });
         }
+
+        // Phase 5 D-19 — push history:refetch to the renderer so the History
+        // view auto-refreshes on terminal state transitions (done/cancelled/failed).
+        // Guarded by isDestroyed() to avoid IPC on a closed window.
+        if (
+          (status === "done" || status === "cancelled" || status === "failed") &&
+          entry.webContents &&
+          !entry.webContents.isDestroyed()
+        ) {
+          entry.webContents.send(IPC.historyRefetch, { jobId });
+        }
       },
     });
   } catch (e: unknown) {
@@ -441,6 +452,23 @@ async function cancelJob(
     await killWorker(entry.child, { graceMs: 3000 });
   } finally {
     clearTimeout(escalateLog);
+  }
+
+  // Phase 5 D-02a — write cancelled.marker BEFORE the job-cancelled log line.
+  // The marker is an empty sidecar file used by history.ts to unambiguously
+  // classify this job as "cancelled" (vs "failed") on next list scan.
+  // T-05-01-06: marker write failure is caught + logged but does NOT fail the
+  // cancel — the SIGTERM/SIGKILL already succeeded; the marker is auxiliary.
+  try {
+    await fs.writeFile(
+      path.join(resolveJobDir(jobId), "cancelled.marker"),
+      "",
+      "utf8",
+    );
+  } catch (markerErr: unknown) {
+    const markerMsg =
+      markerErr instanceof Error ? markerErr.message : String(markerErr);
+    mainLogger.warn("cancelled-marker-write-failed", { jobId, reason: markerMsg });
   }
 
   mainLogger.info("job-cancelled", { jobId });
@@ -511,6 +539,19 @@ export function registerJobIpc(): void {
   ipcMain.handle(IPC.jobResult, async (_e, args: { jobId: string }) =>
     getResult(args.jobId),
   );
+}
+
+/**
+ * Phase 5 plan 05-01 — return the jobId of the currently-running job, or
+ * null if no job is in flight. Imported by history.ts for the deleteJob()
+ * running guard (D-14). At most one job can be in "running" state in v1
+ * (single-run UI model); this performs a defensive scan over the Map.
+ */
+export function getRunningJobId(): string | null {
+  for (const [id, entry] of jobs) {
+    if (entry.status === "running") return id;
+  }
+  return null;
 }
 
 // Internal exports for unit-test use (not part of the IPC surface).

@@ -22,6 +22,7 @@ import { mainLogger } from "./logging";
 import { IPC } from "../shared/ipc-channels";
 import { resolveRscriptPath } from "./jobs/rscript";
 import { registerJobIpc } from "./jobs/manager";
+import { registerHistoryIpc } from "./jobs/history";
 import { jobDir as resolveJobDir, jobsRoot } from "./jobs/paths";
 import { zipJobDir } from "./jobs/export";
 
@@ -552,6 +553,9 @@ app.whenReady().then(() => {
 
   // Job manager IPC (job:start / job:cancel / job:result).
   registerJobIpc();
+  // Phase 5 plan 05-01 — History IPC handlers (history:list / history:reopen /
+  // history:delete / history:openFolder).
+  registerHistoryIpc();
 
   createWindow();
 

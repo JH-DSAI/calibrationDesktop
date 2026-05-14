@@ -18,8 +18,10 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc-channels";
 import type {
   Algorithm,
+  JobHistoryEntry,
   JobJson,
   NdjsonEvent,
+  ReopenResult,
   ResultFileMeta,
   ResultJson,
 } from "@shared/contracts";
@@ -296,6 +298,67 @@ const api = {
       ipcRenderer.on(IPC.jobProgress, listener);
       return () => {
         ipcRenderer.removeListener(IPC.jobProgress, listener);
+      };
+    },
+  },
+
+  /**
+   * Phase 5 plan 05-01 — Job History IPC surface (D-17).
+   * Exposes history:list, history:reopen, history:delete, history:openFolder
+   * as request/response calls, and history:refetch as a push-event listener.
+   */
+  history: {
+    /** List all job directories as typed JobHistoryEntry[]. */
+    async list(args?: {
+      liveJobId?: string | null;
+    }): Promise<JobHistoryEntry[]> {
+      return (await ipcRenderer.invoke(
+        IPC.historyList,
+        args ?? {},
+      )) as JobHistoryEntry[];
+    },
+
+    /** Load artifacts for a past job (D-10 status-aware navigation). */
+    async reopen(jobId: string): Promise<ReopenResult> {
+      return (await ipcRenderer.invoke(IPC.historyReopen, {
+        jobId,
+      })) as ReopenResult;
+    },
+
+    /** Delete the job directory permanently (D-23). */
+    async delete(
+      jobId: string,
+    ): Promise<{ ok: true } | { ok: false; error: string }> {
+      return (await ipcRenderer.invoke(IPC.historyDelete, {
+        jobId,
+      })) as { ok: true } | { ok: false; error: string };
+    },
+
+    /** Open the job directory in the OS file manager (D-16). */
+    async openFolder(
+      jobId: string,
+    ): Promise<{ ok: true } | { ok: false; error: string }> {
+      return (await ipcRenderer.invoke(IPC.historyOpenFolder, {
+        jobId,
+      })) as { ok: true } | { ok: false; error: string };
+    },
+
+    /**
+     * Subscribe to history:refetch push events from main (D-19).
+     * main sends this after each terminal state transition so the History view
+     * can auto-refresh without an FS watcher. Returns an unsubscribe function
+     * — call on component unmount (same idiom as job.onProgress).
+     */
+    onRefetch(handler: (payload: { jobId: string }) => void): () => void {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        payload: { jobId: string },
+      ): void => {
+        handler(payload);
+      };
+      ipcRenderer.on(IPC.historyRefetch, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC.historyRefetch, listener);
       };
     },
   },

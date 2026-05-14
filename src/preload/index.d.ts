@@ -6,8 +6,10 @@
 
 import type {
   Algorithm,
+  JobHistoryEntry,
   JobJson,
   NdjsonEvent,
+  ReopenResult,
   ResultFileMeta,
   ResultJson,
 } from "@shared/contracts";
@@ -145,9 +147,58 @@ export interface JobApi {
   onProgress(handler: (payload: JobProgressPayload) => void): () => void;
 }
 
+/**
+ * Phase 5 plan 05-01 — Job History IPC surface (D-17).
+ * Exposed as `window.api.history.*` via the preload bridge.
+ *
+ * All four methods wrap ipcRenderer.invoke for the request/response channels;
+ * onRefetch wraps ipcRenderer.on for the main-to-renderer push channel (D-19).
+ */
+export interface HistoryApi {
+  /**
+   * List all job directories under `<userData>/jobs/` as typed
+   * `JobHistoryEntry[]`, sorted by createdAt desc (D-06).
+   */
+  list(args?: { liveJobId?: string | null }): Promise<JobHistoryEntry[]>;
+
+  /**
+   * Load artifacts for a past job (D-10 status-aware navigation).
+   * Returns `{ ok: true, destination: "results", ... }` for done jobs,
+   * `{ ok: true, destination: "progress", ... }` for cancelled/failed jobs,
+   * `{ ok: false, error }` when the job dir is corrupted (D-22).
+   */
+  reopen(jobId: string): Promise<ReopenResult>;
+
+  /**
+   * Permanently delete the job directory (D-23 — no Recycle Bin).
+   * Returns `{ ok: false, error: history_running_cannot_delete }` if the job
+   * is currently running (D-14).
+   */
+  delete(
+    jobId: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }>;
+
+  /**
+   * Open the job directory in the OS file manager (D-16 — shell.openPath).
+   */
+  openFolder(
+    jobId: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }>;
+
+  /**
+   * Subscribe to the `history:refetch` push event from main (D-19).
+   * Main sends this when a running job transitions to done/cancelled/failed
+   * so the History view can auto-refresh without an FS watcher.
+   * Returns an unsubscribe function — call on component unmount.
+   */
+  onRefetch(handler: (payload: { jobId: string }) => void): () => void;
+}
+
 export interface RendererApi {
   shell: ShellApi;
   job: JobApi;
+  /** Phase 5 plan 05-01 — Job History surface (D-17). */
+  history: HistoryApi;
 }
 
 declare global {
