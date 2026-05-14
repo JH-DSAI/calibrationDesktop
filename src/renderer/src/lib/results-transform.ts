@@ -42,10 +42,9 @@ export const EN_DASH = "–";
  *   - `calibrated`    — raw CSMF * 100.
  *   - `ciLow`         — lower 95 % credible interval * 100.
  *   - `ciHigh`        — upper 95 % credible interval * 100.
- *   - `ci`            — `[low, high]` tuple — Recharts `<ErrorBar dataKey="ci">`
- *                       reads this as the value-relative-to-the-bar range,
- *                       so we pass the absolute bounds and let Recharts
- *                       compute the offset internally.
+ *   - `ci`            — `[errorBelow, errorAbove]` tuple — Recharts `<ErrorBar dataKey="ci">`
+ *                       interprets these as OFFSETS from the bar value, not absolute bounds.
+ *                       So we store `[calibrated - ciLow, ciHigh - calibrated]`.
  */
 export interface CompareRow {
   cause: string;
@@ -108,7 +107,10 @@ export function buildCompareRows(result: ResultJson): CompareRow[] {
       calibrated,
       ciLow,
       ciHigh,
-      ci: [ciLow, ciHigh],
+      // Recharts ErrorBar with direction="y" interprets the two-element array as
+      // [errorBelow, errorAbove] — i.e., OFFSETS from the bar value, not absolute
+      // positions. Pass offset values so the bar extends to ciLow and ciHigh.
+      ci: [calibrated - ciLow, ciHigh - calibrated],
     };
   });
 }
@@ -290,7 +292,8 @@ export function buildPerAlgoCompareRows(
       calibrated,
       ciLow,
       ciHigh,
-      ci: [ciLow, ciHigh],
+      // Recharts ErrorBar offset semantics: [errorBelow, errorAbove].
+      ci: [calibrated - ciLow, ciHigh - calibrated],
     };
   });
 }
