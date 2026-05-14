@@ -9,15 +9,19 @@
 #   0  success
 #   1  any failure
 #
-# Pipeline sequence:
+# Pipeline sequence (Phase 4 dispatcher — single AND ensemble):
 #   1. Parse CLI args (--job, --out)
 #   2. Read + validate job.json
 #   3. Open ndjson emitter at <out>/log.ndjson
-#   4. Read + validate input CSV
-#   5. Single-algorithm calibration (cause mapping + Stan + MCMC)
+#   4. Single mode: read + validate one CSV
+#      Ensemble mode: read + validate one CSV PER algorithm (D-11)
+#   5. Single mode: run_single_algorithm_calibration()
+#      Ensemble mode: run_ensemble_calibration() (D-15)
 #   6. Write output contract files (result.json, summary CSV, misclass CSV)
 #   7. Echo normalized job.json to output directory
-#   8. Output-contract guard: verify all six DESIGN.md §3.7 files exist
+#   8. Output-contract guard: verify all expected files exist
+#      Single: six fixed files (Phase 1 shape)
+#      Ensemble: five fixed + N misclass_matrix_<algo>.csv (D-16)
 #   9. Emit final "done" terminator event
 #  10. Close emitter + exit 0
 #
@@ -55,7 +59,7 @@ source(file.path(pipeline_dir, "csv_reader.R"))     # read_input_csv, validate_c
 source(file.path(pipeline_dir, "cause_mapping.R"))  # map_causes_to_broad (+ helpers)
 source(file.path(pipeline_dir, "missing_matrix.R")) # check_matrix_available, matrix_unavailable_error
 source(file.path(pipeline_dir, "stan_progress.R"))  # ensure_stan_models, with_mcmc_progress_capture
-source(file.path(pipeline_dir, "calibration.R"))    # run_single_algorithm_calibration
+source(file.path(pipeline_dir, "calibration.R"))    # run_single_algorithm_calibration, run_ensemble_calibration
 source(file.path(pipeline_dir, "outputs.R"))        # build_result_object, write_result_json, write_summary_csv, write_misclass_csv
 
 # ---------------------------------------------------------------------------
@@ -109,119 +113,212 @@ emitter  <- ndjson_open(log_path)
 # From here on, all errors route through the emitter for full ndjson audit trail.
 tryCatch({
 
-  # -----------------------------------------------------------------
-  # Step 4: Read input CSV
-  # -----------------------------------------------------------------
-  csv_df <- tryCatch(
-    read_input_csv(
-      csv_path     = job$input$csv_path,
+  # -----------------------------------------------------------------------
+  # Phase 4 (D-12, D-15): single-vs-ensemble dispatcher.
+  #
+  # Detection (matching 04-01's normalized shape contract):
+  #   SINGLE mode iff job$params$algorithm is a length-1 character AND
+  #                   job$input$csv_path is a character (string, not list).
+  #   ENSEMBLE mode: job$params$algorithm is a length-2-or-3 character vector
+  #                  AND job$input$csv_path is a named list.
+  # -----------------------------------------------------------------------
+  single_mode <- is.character(job$params$algorithm) &&
+                 length(job$params$algorithm) == 1L &&
+                 is.character(job$input$csv_path)
+
+  if (single_mode) {
+
+    # ---------------------------------------------------------------
+    # SINGLE-ALGORITHM branch (Phase 1, byte-identical)
+    # ---------------------------------------------------------------
+
+    # Step 4 (single): Read + validate input CSV
+    csv_df <- tryCatch(
+      read_input_csv(
+        csv_path     = job$input$csv_path,
+        id_column    = job$input$id_column,
+        cause_column = job$input$cause_column,
+        emitter      = emitter
+      ),
+      error = function(e) {
+        ndjson_emit(emitter, "error", "data-prep", conditionMessage(e))
+        ndjson_close(emitter)
+        exit_with(1L, conditionMessage(e))
+      }
+    )
+
+    # Validate CSV structure (aggregates all errors — WORK-12)
+    csv_chk <- validate_csv_input(
+      df           = csv_df,
       id_column    = job$input$id_column,
       cause_column = job$input$cause_column,
       emitter      = emitter
-    ),
+    )
+    if (!isTRUE(csv_chk$ok)) {
+      for (err in csv_chk$errors) {
+        ndjson_emit(emitter, "error", "csv-validation", err)
+        writeLines(err, con = stderr())
+      }
+      ndjson_close(emitter)
+      exit_with(1L)
+    }
+
+    # Step 5 (single): Single-algorithm calibration + output writes
+    # (WORK-04, WORK-06, WORK-08, WORK-09, WORK-11, D-05, D-06)
+    calib_result <- tryCatch({
+      pipeline_result <- run_single_algorithm_calibration(job, csv_df, emitter)
+      result_obj      <- build_result_object(pipeline_result)
+      write_result_json(result_obj, args$out_dir, emitter)
+      write_summary_csv(result_obj, args$out_dir, emitter)
+      write_misclass_csv(result_obj, args$out_dir, emitter)
+      result_obj
+    },
     error = function(e) {
-      ndjson_emit(emitter, "error", "data-prep", conditionMessage(e))
+      if (inherits(e, "stan_load_failure")) {
+        ndjson_emit(emitter, "error", "stan-load", frozen_error("stan_load_failure"))
+        ndjson_close(emitter)
+        exit_with(1L, frozen_error("stan_load_failure"))
+      } else if (inherits(e, "missing_matrix")) {
+        # Error already emitted in run_single_algorithm_calibration Step 1
+        ndjson_close(emitter)
+        exit_with(1L, conditionMessage(e))
+      } else {
+        ndjson_emit(emitter, "error", "vacalibration", conditionMessage(e))
+        ndjson_close(emitter)
+        exit_with(1L, frozen_error("r_crash"))
+      }
+    })
+
+    # Step 6 (single): Echo normalized job.json
+    echo_job_to_outdir(job, args$out_dir)
+
+    # Step 7 (single): Output-contract guard — six fixed files (Phase 1 shape)
+    expected_files <- file.path(args$out_dir, c(
+      "job.json",
+      "result.json",
+      "log.ndjson",
+      "calibration_summary.csv",
+      "misclass_matrix.csv",
+      "calibration_plot.pdf"
+    ))
+    missing_files <- expected_files[!file.exists(expected_files)]
+    if (length(missing_files) > 0L) {
+      msg <- paste("Output contract violation: missing files:",
+                   paste(basename(missing_files), collapse = ", "))
+      ndjson_emit(emitter, "error", "post-processing", msg)
       ndjson_close(emitter)
-      exit_with(1L, conditionMessage(e))
+      exit_with(1L, msg)
     }
-  )
 
-  # Validate CSV structure (aggregates all errors — WORK-12)
-  csv_chk <- validate_csv_input(
-    df           = csv_df,
-    id_column    = job$input$id_column,
-    cause_column = job$input$cause_column,
-    emitter      = emitter
-  )
-  if (!isTRUE(csv_chk$ok)) {
-    for (err in csv_chk$errors) {
-      ndjson_emit(emitter, "error", "csv-validation", err)
-      writeLines(err, con = stderr())
+  } else {
+
+    # ---------------------------------------------------------------
+    # ENSEMBLE branch (Phase 4, D-15)
+    # ---------------------------------------------------------------
+
+    # Step 4 (ensemble): Read + validate one CSV per algorithm.
+    # Algos are sorted alphabetically by 04-01's normalize (D-04).
+    # Per D-11: validate per-file; failure on file N stops files N+1..end.
+    csv_dfs <- list()
+    for (algo in job$params$algorithm) {
+      algo_csv_path <- job$input$csv_path[[algo]]
+
+      algo_df <- tryCatch(
+        read_input_csv(
+          csv_path     = algo_csv_path,
+          id_column    = job$input$id_column,
+          cause_column = job$input$cause_column,
+          emitter      = emitter
+        ),
+        error = function(e) {
+          ndjson_emit(emitter, "error", "data-prep", conditionMessage(e),
+                      algorithm = algo)
+          ndjson_close(emitter)
+          exit_with(1L, conditionMessage(e))
+        }
+      )
+
+      # Per-file CSV validation (WORK-12 per-file aggregation, D-11)
+      chk <- validate_csv_input(
+        df           = algo_df,
+        id_column    = job$input$id_column,
+        cause_column = job$input$cause_column,
+        emitter      = emitter
+      )
+      if (!isTRUE(chk$ok)) {
+        for (err in chk$errors) {
+          ndjson_emit(emitter, "error", "csv-validation", err, algorithm = algo)
+          writeLines(err, con = stderr())
+        }
+        ndjson_emit(emitter, "error", "csv-validation",
+                    paste0(length(chk$errors), " row error(s) in ", algo, " CSV"),
+                    algorithm = algo)
+        ndjson_close(emitter)
+        exit_with(1L)   # D-11: stop — don't preflight remaining files
+      }
+
+      csv_dfs[[algo]] <- algo_df
     }
-    ndjson_close(emitter)
-    exit_with(1L)
-  }
 
-  # -----------------------------------------------------------------
-  # Step 5: Single-algorithm calibration (WORK-04, WORK-06, WORK-08,
-  #         WORK-09, WORK-11, D-05, D-06)
-  #
-  # Steps 5b-5d (output writers) are inside the SAME tryCatch so that any
-  # writer error is treated identically to a calibration error: frozen
-  # wording emitted, emitter closed, exit 1.
-  # -----------------------------------------------------------------
-  calib_result <- tryCatch({
-    pipeline_result <- run_single_algorithm_calibration(job, csv_df, emitter)
+    # Aggregate data-prep summary (no per-algo algorithm= field on this aggregate event)
+    ndjson_emit(emitter, "progress", "data-prep",
+                paste0("Read all ", length(job$params$algorithm), " ensemble CSVs"))
 
-    # ---------------------------------------------------------------
-    # Step 5b: Build result object (DESIGN.md §3.7 schema)
-    # ---------------------------------------------------------------
-    result_obj <- build_result_object(pipeline_result)
+    # Step 5 (ensemble): Ensemble calibration + output writes
+    calib_result <- tryCatch({
+      pipeline_result <- run_ensemble_calibration(job, csv_dfs, emitter)
+      result_obj      <- build_result_object(pipeline_result)
+      write_result_json(result_obj, args$out_dir, emitter)
+      write_summary_csv(result_obj, args$out_dir, emitter)
+      write_misclass_csv(result_obj, args$out_dir, emitter)
+      result_obj
+    },
+    error = function(e) {
+      if (inherits(e, "stan_load_failure")) {
+        ndjson_emit(emitter, "error", "stan-load", frozen_error("stan_load_failure"))
+        ndjson_close(emitter)
+        exit_with(1L, frozen_error("stan_load_failure"))
+      } else if (inherits(e, "missing_matrix")) {
+        # Per-algo errors already emitted in run_ensemble_calibration Step 1
+        ndjson_close(emitter)
+        exit_with(1L, conditionMessage(e))
+      } else {
+        ndjson_emit(emitter, "error", "vacalibration", conditionMessage(e))
+        ndjson_close(emitter)
+        exit_with(1L, frozen_error("r_crash"))
+      }
+    })
 
-    # ---------------------------------------------------------------
-    # Step 5c: Write all three programmatically-created output files.
-    #          calibration_plot.pdf was opened/written/closed by
-    #          run_single_algorithm_calibration (Plan 04 Step 4/6).
-    #          job.json is written in Step 6 below.
-    #          log.ndjson is stream-written by the emitter — no explicit write.
-    # ---------------------------------------------------------------
-    write_result_json(result_obj, args$out_dir, emitter)
-    write_summary_csv(result_obj, args$out_dir, emitter)
-    write_misclass_csv(result_obj, args$out_dir, emitter)
+    # Step 6 (ensemble): Echo normalized job.json
+    # auto_unbox=TRUE in echo_job_to_outdir preserves ensemble shape round-trip:
+    #   character vector algorithm → JSON array; named list csv_path → JSON object.
+    echo_job_to_outdir(job, args$out_dir)
 
-    result_obj   # return for downstream use (unused currently; reserved for Phase 4)
-  },
-  error = function(e) {
-    # Route condition type to appropriate frozen wording
-    if (inherits(e, "stan_load_failure")) {
-      ndjson_emit(emitter, "error", "stan-load", frozen_error("stan_load_failure"))
+    # Step 7 (ensemble): Output-contract guard — dynamic per-algo misclass files
+    expected_files <- c(
+      file.path(args$out_dir, "job.json"),
+      file.path(args$out_dir, "result.json"),
+      file.path(args$out_dir, "log.ndjson"),
+      file.path(args$out_dir, "calibration_summary.csv"),
+      file.path(args$out_dir, "calibration_plot.pdf"),
+      vapply(job$params$algorithm,
+             function(algo) file.path(args$out_dir, paste0("misclass_matrix_", algo, ".csv")),
+             character(1L))
+    )
+    missing_files <- expected_files[!file.exists(expected_files)]
+    if (length(missing_files) > 0L) {
+      msg <- paste("Output contract violation: missing files:",
+                   paste(basename(missing_files), collapse = ", "))
+      ndjson_emit(emitter, "error", "post-processing", msg)
       ndjson_close(emitter)
-      exit_with(1L, frozen_error("stan_load_failure"))
-
-    } else if (inherits(e, "missing_matrix")) {
-      # Error was already emitted in run_single_algorithm_calibration Step 1
-      ndjson_close(emitter)
-      exit_with(1L, conditionMessage(e))
-
-    } else {
-      ndjson_emit(emitter, "error", "vacalibration", conditionMessage(e))
-      ndjson_close(emitter)
-      exit_with(1L, frozen_error("r_crash"))
+      exit_with(1L, msg)
     }
-  })
 
-  # -----------------------------------------------------------------
-  # Step 6: Echo normalized job.json to output directory
-  # -----------------------------------------------------------------
-  echo_job_to_outdir(job, args$out_dir)
-
-  # -----------------------------------------------------------------
-  # Step 7: Output-contract guard (WORK-10 / T-05-01 mitigation).
-  #
-  # Verify all six DESIGN.md §3.7 files exist before emitting "done".
-  # A missing file means a writer failed silently; fail loudly here
-  # so Phase 2's result_reader never encounters a partial output set.
-  # -----------------------------------------------------------------
-  expected_files <- file.path(args$out_dir, c(
-    "job.json",
-    "result.json",
-    "log.ndjson",
-    "calibration_summary.csv",
-    "misclass_matrix.csv",
-    "calibration_plot.pdf"
-  ))
-  missing_files <- expected_files[!file.exists(expected_files)]
-  if (length(missing_files) > 0L) {
-    msg <- paste("Output contract violation: missing files:",
-                 paste(basename(missing_files), collapse = ", "))
-    ndjson_emit(emitter, "error", "post-processing", msg)
-    ndjson_close(emitter)
-    exit_with(1L, msg)
-  }
+  }  # end single/ensemble dispatcher
 
   # -----------------------------------------------------------------
   # Step 8: Final "done" terminator event (Phase 2 job manager gate).
-  # MUST be emitted AFTER the contract guard passes.
+  # MUST be emitted AFTER the contract guard passes — same for both modes.
   # -----------------------------------------------------------------
   ndjson_emit(emitter, "done", "done", "Calibration complete")
 
