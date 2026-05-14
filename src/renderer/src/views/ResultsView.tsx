@@ -49,6 +49,7 @@ import { CompareTab } from "./results/CompareTab";
 import { MatrixTab } from "./results/MatrixTab";
 import { FilesTab } from "./results/FilesTab";
 import { joinUnder } from "@/lib/path-basename";
+import type { Algorithm } from "@shared/contracts";
 
 const TABS: TabDef[] = [
   { id: "compare", label: "Compare" },
@@ -201,16 +202,35 @@ export default function ResultsView(): JSX.Element {
 
   // ----- Loaded state — tabbed layout. -----
 
-  const algoKey = result.algorithm[0] ?? "eava";
-  const breadcrumb =
-    displayAlgo(algoKey) +
-    " · " +
-    displayAge(result.age_group) +
-    " · " +
-    result.country +
-    " · " +
-    result.n_records +
-    " records";
+  // Build breadcrumb per mode:
+  //   Single: `EAVA · Neonate · Mozambique · 1190 records` (Phase 2)
+  //   Ensemble: `Ensemble · EAVA + InSilicoVA + InterVA · Neonate · Mozambique · 1190 records` (D-18)
+  let breadcrumb: string;
+  if (result.ensemble) {
+    const algos = (result.algorithm as Algorithm[]).slice().sort();
+    const joined = algos.map((a) => displayAlgo(a)).join(" + ");
+    breadcrumb =
+      "Ensemble · " +
+      joined +
+      " · " +
+      displayAge(result.age_group) +
+      " · " +
+      result.country +
+      " · " +
+      result.n_records +
+      " records";
+  } else {
+    const algoKey = result.algorithm[0] ?? "eava";
+    breadcrumb =
+      displayAlgo(algoKey) +
+      " · " +
+      displayAge(result.age_group) +
+      " · " +
+      result.country +
+      " · " +
+      result.n_records +
+      " records";
+  }
 
   const tabPanelInitial = reduce ? { opacity: 0 } : { opacity: 0, y: 6 };
   const tabPanelAnimate = reduce ? { opacity: 1 } : { opacity: 1, y: 0 };
