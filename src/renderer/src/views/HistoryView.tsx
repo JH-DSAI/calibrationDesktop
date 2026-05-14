@@ -1,5 +1,5 @@
 /**
- * HistoryView — History tab orchestrator (Phase 5 Plan 02).
+ * HistoryView — History tab orchestrator (Phase 5 Plan 02 + Plan 03).
  *
  * Responsibilities:
  *   - Fetch history:list on mount + on refetch push events from main
@@ -7,18 +7,21 @@
  *   - Route to the correct empty-state variant (zero-jobs / zero-filtered /
  *     error / loading)
  *   - Render the filter chip row + history table
- *   - Stub action handlers for Plan 03 (marked // PHASE-5-PLAN-03-WIRE)
+ *   - onReopen: D-10 LOCKED four-branch reopen flow (running short-circuit first)
+ *   - onDelete: DeleteConfirmModal + optimistic row removal + IPC
+ *   - onOpenFolder: history:openFolder IPC + error banner
  *
  * UI-SPEC §"Surface 2: HistoryView" (Phase 5).
  * Frame: section.px-12.py-8; view header: History heading (left) + Refresh (right).
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useAppStore } from "../store";
 import { Button } from "@/components/ui/Button";
 import { FilterChips } from "../components/history/FilterChips";
 import { HistoryTable } from "../components/history/HistoryTable";
 import { EmptyState } from "../components/history/EmptyState";
+import { DeleteConfirmModal } from "../components/history/DeleteConfirmModal";
 import type { JobHistoryEntry, JobStatus } from "@shared/contracts";
 
 type SortColumn = "createdAt" | "status" | "mode";
@@ -39,6 +42,21 @@ export function HistoryView(): JSX.Element {
   const clearHistoryError = useAppStore((s) => s.clearHistoryError);
   const setView = useAppStore((s) => s.setView);
   const currentJob = useAppStore((s) => s.currentJob);
+  const currentView = useAppStore((s) => s.currentView);
+  const reopenedJobId = useAppStore((s) => s.reopenedJobId);
+
+  // Plan 03 reopen + delete store setters
+  const setResult = useAppStore((s) => s.setResult);
+  const setResultFiles = useAppStore((s) => s.setResultFiles);
+  const clearProgressEvents = useAppStore((s) => s.clearProgressEvents);
+  const appendProgressEvent = useAppStore((s) => s.appendProgressEvent);
+  const setReopenedJobId = useAppStore((s) => s.setReopenedJobId);
+  const setReopenedCreatedAt = useAppStore((s) => s.setReopenedCreatedAt);
+  const setReopenedTerminalStatus = useAppStore((s) => s.setReopenedTerminalStatus);
+  const setReopenedJobDir = useAppStore((s) => s.setReopenedJobDir);
+
+  // Local state: which entry is pending deletion (drives modal visibility).
+  const [deleteCandidate, setDeleteCandidate] = useState<JobHistoryEntry | null>(null);
 
   // Track mount state to avoid setting state after unmount.
   const mounted = useRef(true);
@@ -106,28 +124,139 @@ export function HistoryView(): JSX.Element {
     );
   }
 
-  // -- PHASE-5-PLAN-03-WIRE: Reopen action (Plan 03 replaces this stub)
+  // -- Reopen action (D-10 LOCKED four-branch flow)
   const handleReopen = useCallback(
-    (entry: JobHistoryEntry) => {
-      console.warn("[HistoryView] Action wiring deferred to Plan 03", entry.jobId);
+    async (entry: JobHistoryEntry) => {
+      // BRANCH 1 — Running row (pre-IPC short-circuit, D-10 LOCKED):
+      // currentJob is already the live run — no IPC needed.
+      // This MUST be the first statement, BEFORE any IPC call.
+      if (entry.status === "running") {
+        setView("progress");
+        return;
+      }
+
+      // Branches 2–4 require an IPC roundtrip.
+      setHistoryLoading(true);
+      try {
+        const res = await window.api.history.reopen(entry.jobId);
+
+        if (res.ok && res.destination === "results") {
+          // BRANCH 2 — done job → Results view.
+          // D-12 LOCKED: do NOT call setCurrentJob — currentJob stays as the
+          // live run (if any). The Results view reads `result`, not currentJob.
+          setResult(res.result);
+          setResultFiles(res.files);
+          setReopenedJobId(entry.jobId);
+          setReopenedCreatedAt(entry.createdAt);
+          setReopenedTerminalStatus(null);
+          setReopenedJobDir(res.jobDir);
+          setView("results");
+        } else if (res.ok && res.destination === "progress") {
+          // BRANCH 3 — cancelled/failed job → Progress terminal-replay.
+          clearProgressEvents();
+          for (const ev of res.events) appendProgressEvent(ev);
+          setReopenedJobId(entry.jobId);
+          setReopenedCreatedAt(entry.createdAt);
+          setReopenedTerminalStatus(res.terminalStatus);
+          setView("progress");
+        } else if (!res.ok) {
+          // BRANCH 4 — corrupted/unreadable job directory.
+          // Set BOTH banner slots so the EmptyState error variant renders the
+          // LOCKED "Open folder" ghost button (UI-SPEC §"Error Rendering Rules").
+          setHistoryError(res.error);
+          setHistoryErrorJobId(entry.jobId);
+        }
+      } finally {
+        setHistoryLoading(false);
+      }
     },
-    [],
+    [
+      setView,
+      setHistoryLoading,
+      setResult,
+      setResultFiles,
+      setReopenedJobId,
+      setReopenedCreatedAt,
+      setReopenedTerminalStatus,
+      setReopenedJobDir,
+      clearProgressEvents,
+      appendProgressEvent,
+      setHistoryError,
+      setHistoryErrorJobId,
+    ],
   );
 
-  // -- PHASE-5-PLAN-03-WIRE: Delete action (Plan 03 replaces this stub)
-  const handleDelete = useCallback(
-    (entry: JobHistoryEntry) => {
-      console.warn("[HistoryView] Action wiring deferred to Plan 03", entry.jobId);
-    },
-    [],
-  );
+  // -- Delete action: show confirmation modal.
+  const handleDelete = useCallback((entry: JobHistoryEntry) => {
+    setDeleteCandidate(entry);
+  }, []);
 
-  // -- PHASE-5-PLAN-03-WIRE: Open folder action (Plan 03 replaces this stub)
+  // Modal cancel: close without action.
+  const onCancelDelete = useCallback(() => {
+    setDeleteCandidate(null);
+  }, []);
+
+  // Modal confirm: optimistic remove + IPC delete.
+  const onConfirmDelete = useCallback(async () => {
+    const entry = deleteCandidate;
+    if (!entry) return;
+
+    // Close modal immediately (before IPC roundtrip).
+    setDeleteCandidate(null);
+
+    // Optimistic UI: remove row before IPC resolves (T-05-03-04 mitigation).
+    setHistoryEntries(historyEntries.filter((e) => e.jobId !== entry.jobId));
+
+    const res = await window.api.history.delete(entry.jobId);
+
+    if (!res.ok) {
+      // IPC failed — surface error banner and restore rows from disk.
+      setHistoryError(res.error);
+      // Delete failure doesn't anchor to a jobId for the Open folder affordance
+      // (the directory may be gone or partially removed).
+      setHistoryErrorJobId(null);
+      // Re-fetch to restore the row if the directory still exists.
+      void fetchHistory();
+    }
+
+    // D-14: if the deleted entry was the currently-reopened job, clear reopen mode.
+    if (entry.jobId === reopenedJobId) {
+      setResult(null);
+      setResultFiles(null);
+      // setReopenedJobId(null) cascades to clear reopenedCreatedAt/TerminalStatus/JobDir
+      setReopenedJobId(null);
+      clearProgressEvents();
+      if (currentView !== "history") setView("new-job");
+    }
+  }, [
+    deleteCandidate,
+    historyEntries,
+    setHistoryEntries,
+    setHistoryError,
+    setHistoryErrorJobId,
+    fetchHistory,
+    reopenedJobId,
+    setResult,
+    setResultFiles,
+    setReopenedJobId,
+    clearProgressEvents,
+    currentView,
+    setView,
+  ]);
+
+  // -- Open folder action: direct IPC call + error banner on failure.
   const handleOpenFolder = useCallback(
-    (entry: JobHistoryEntry) => {
-      console.warn("[HistoryView] Action wiring deferred to Plan 03", entry.jobId);
+    async (entry: JobHistoryEntry) => {
+      const res = await window.api.history.openFolder(entry.jobId);
+      if (!res.ok) {
+        setHistoryError(res.error);
+        // Open-folder failure has no meaningful "Open folder" affordance
+        // (the directory is likely gone); leave banner as a generic banner.
+        setHistoryErrorJobId(null);
+      }
+      // No success-side action — the OS dialog is the success indicator.
     },
-    [],
+    [setHistoryError, setHistoryErrorJobId],
   );
 
   // Case C: error state — render error banner, suppress table + chips.
@@ -251,6 +380,15 @@ export function HistoryView(): JSX.Element {
           )}
         </>
       )}
+
+      {/* Delete confirmation modal — portal renders outside the section */}
+      <DeleteConfirmModal
+        open={deleteCandidate !== null}
+        sizeBytes={deleteCandidate?.sizeBytes ?? 0}
+        jobIdShort={deleteCandidate?.jobId.slice(0, 8) ?? ""}
+        onCancel={onCancelDelete}
+        onConfirm={() => void onConfirmDelete()}
+      />
     </section>
   );
 }

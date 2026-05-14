@@ -30,6 +30,23 @@
  *   6. Empty state ("No job in progress.") — defense in depth; the
  *      Progress tab is disabled when currentJob is null, but a navigation
  *      bug shouldn't crash the renderer.
+ *
+ * Phase 5 Plan 03 additions (D-10 reopen mode — terminal log replay):
+ *
+ *   - When reopenedJobId is set, HistoryView's onReopen has hydrated
+ *     progressEvents with events from log.ndjson before navigating here.
+ *   - The IPC subscription useEffect short-circuits in reopen mode.
+ *   - Status is derived from reopenedTerminalStatus (cancelled / failed).
+ *   - lastErrorMessage for FailedBanner is derived by scanning the
+ *     pre-hydrated progressEvents backwards (same existing logic).
+ *   - ReopenIndicatorChip is shown above the PhaseStrip.
+ *   - currentJob may be null in reopen mode (D-12 LOCKED): the early-
+ *     return guard is refined to `if (!currentJob && !reopenedJobId)`.
+ *   - Cancel button is hidden (status is never "running" in reopen mode).
+ *   - NOTE on running-row Reopen (D-10 BRANCH 1): when HistoryView's
+ *     onReopen short-circuits for a running row via setView("progress"),
+ *     reopenedJobId remains null and currentJob is the live run. The
+ *     existing live-progress path runs completely unchanged.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "../store";
@@ -58,6 +75,7 @@ import { CancelModal } from "../components/CancelModal";
 import { DoneBanner } from "../components/DoneBanner";
 import { FailedBanner } from "../components/FailedBanner";
 import { CancelledBanner } from "../components/CancelledBanner";
+import { ReopenIndicatorChip } from "../components/history/ReopenIndicatorChip";
 
 // View-local terminal status. Independent of the store (we don't want to
 // touch the store's append-only contract from this plan; the store's
@@ -83,6 +101,9 @@ export default function ProgressView(): JSX.Element {
   const setResult = useAppStore((s) => s.setResult);
   const setResultFiles = useAppStore((s) => s.setResultFiles);
   const resetForNewJob = useAppStore((s) => s.resetForNewJob);
+  const reopenedJobId = useAppStore((s) => s.reopenedJobId);
+  const reopenedCreatedAt = useAppStore((s) => s.reopenedCreatedAt);
+  const reopenedTerminalStatus = useAppStore((s) => s.reopenedTerminalStatus);
 
   const [status, setStatus] = useState<ViewStatus>("running");
   const [lastErrorMessage, setLastErrorMessage] = useState<string>("");
@@ -131,7 +152,19 @@ export default function ProgressView(): JSX.Element {
   // values from the previous run would leak into the new one (banner shown
   // until first event; fetchResult silently blocked because `fetchingResult`
   // is still true).
+  //
+  // Phase 5 Plan 03: In reopen mode (reopenedJobId !== null), skip IPC
+  // subscription and derive status from reopenedTerminalStatus instead.
   useEffect(() => {
+    // Reopen mode — terminal log replay, no IPC subscription needed.
+    if (reopenedJobId !== null) {
+      setStatus(reopenedTerminalStatus === "failed" ? "failed" : "cancelled");
+      // Derive lastErrorMessage from pre-hydrated progressEvents for FailedBanner.
+      const lastErr = [...progressEvents].reverse().find((e) => e.type === "error");
+      setLastErrorMessage(lastErr?.message ?? "");
+      return;
+    }
+
     if (!currentJob) return;
     setStatus("running");
     setLastErrorMessage("");
@@ -185,7 +218,7 @@ export default function ProgressView(): JSX.Element {
       unsubscribeStore();
       unsubscribeLocal();
     };
-  }, [currentJob, displayAlgo, setResult, setResultFiles]);
+  }, [currentJob, displayAlgo, setResult, setResultFiles, reopenedJobId, reopenedTerminalStatus]);
 
   const onCancelClick = useCallback((): void => {
     setCancelModalOpen(true);
@@ -229,7 +262,9 @@ export default function ProgressView(): JSX.Element {
   );
 
   // ---------- Empty state (defense in depth) ----------
-  if (!currentJob) {
+  // In reopen mode (reopenedJobId !== null), currentJob may be null (D-12).
+  // Only show the empty state when BOTH currentJob is null AND not in reopen mode.
+  if (!currentJob && reopenedJobId === null) {
     return (
       <section className="mx-auto max-w-[720px] p-12 text-center">
         <h2 className="font-display text-lg font-semibold text-gray-900">
@@ -264,6 +299,17 @@ export default function ProgressView(): JSX.Element {
         </span>
       </header>
 
+      {/* Reopen indicator chip — shown when replaying a past terminal log (D-12) */}
+      {reopenedJobId !== null && reopenedCreatedAt !== null ? (
+        <div className="mb-2">
+          <ReopenIndicatorChip
+            variant="log"
+            jobId={reopenedJobId}
+            createdAt={reopenedCreatedAt}
+          />
+        </div>
+      ) : null}
+
       <PhaseStrip events={progressEvents} />
 
       <McmcProgressBar
@@ -275,6 +321,8 @@ export default function ProgressView(): JSX.Element {
       <LogContainer events={progressEvents} cancelLine={showCancelLogLine} />
 
       <div className="flex justify-end">
+        {/* Cancel button is automatically hidden in reopen mode since
+            status is "cancelled" or "failed" (never "running") */}
         {status === "running" ? (
           <button
             type="button"

@@ -90,6 +90,12 @@ export interface AppState {
    * null for destination === "results" (done jobs) or when not in reopen mode.
    */
   reopenedTerminalStatus: "cancelled" | "failed" | null;
+  /**
+   * Absolute job directory path of the reopened entry.
+   * Used by ResultsView's ExportMenu when currentJob is null (D-12: reopen
+   * does not overwrite currentJob). Rule 2: prevents a null-access crash.
+   */
+  reopenedJobDir: string | null;
 
   // ----- actions -----
   setView: (v: AppView) => void;
@@ -120,11 +126,13 @@ export interface AppState {
   // ----- Phase 5 Plan 03: Reopen mode setters -----
   /**
    * Set when navigating to a past job's view. Setting to null also clears
-   * reopenedCreatedAt and reopenedTerminalStatus (keeps invariants tight).
+   * reopenedCreatedAt, reopenedTerminalStatus, and reopenedJobDir (keeps
+   * invariants tight).
    */
   setReopenedJobId: (id: string | null) => void;
   setReopenedCreatedAt: (createdAt: string | null) => void;
   setReopenedTerminalStatus: (status: "cancelled" | "failed" | null) => void;
+  setReopenedJobDir: (dir: string | null) => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -147,6 +155,7 @@ export const useAppStore = create<AppState>()((set) => ({
   reopenedJobId: null,
   reopenedCreatedAt: null,
   reopenedTerminalStatus: null,
+  reopenedJobDir: null,
 
   setView: (v) => set({ currentView: v }),
   setCurrentJob: (j) => set({ currentJob: j }),
@@ -173,6 +182,7 @@ export const useAppStore = create<AppState>()((set) => ({
       reopenedJobId: null,
       reopenedCreatedAt: null,
       reopenedTerminalStatus: null,
+      reopenedJobDir: null,
     }),
 
   // Phase 5 D-19 history setters
@@ -188,11 +198,17 @@ export const useAppStore = create<AppState>()((set) => ({
   setReopenedJobId: (id) =>
     set(
       id === null
-        ? { reopenedJobId: null, reopenedCreatedAt: null, reopenedTerminalStatus: null }
+        ? {
+            reopenedJobId: null,
+            reopenedCreatedAt: null,
+            reopenedTerminalStatus: null,
+            reopenedJobDir: null,
+          }
         : { reopenedJobId: id },
     ),
   setReopenedCreatedAt: (createdAt) => set({ reopenedCreatedAt: createdAt }),
   setReopenedTerminalStatus: (status) => set({ reopenedTerminalStatus: status }),
+  setReopenedJobDir: (dir) => set({ reopenedJobDir: dir }),
 }));
 
 /**

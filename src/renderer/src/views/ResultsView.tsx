@@ -26,8 +26,8 @@
  *
  * Per UI-SPEC §Empty / Loading / Cancelled States (Results view):
  *
- *   - No `currentJob` (direct nav) → "No results yet. Run a calibration
- *     to see results here." (verbatim).
+ *   - No `currentJob` (direct nav, not in reopen mode) → "No results
+ *     yet. Run a calibration to see results here." (verbatim).
  *   - `currentJob.status === "cancelled"` → AlertTriangle amber-500
  *     card + heading "Calibration was cancelled" + body "Partial
  *     results were discarded. The job directory has been preserved for
@@ -36,6 +36,12 @@
  *     heading "Calibration failed" + body = last error event's message
  *     verbatim + secondary "Open log" button.
  *   - Otherwise: tabbed layout.
+ *
+ * Phase 5 Plan 03 additions:
+ *   - Reopen mode: when reopenedJobId is set, currentJob may be null
+ *     (D-12 LOCKED: reopen does NOT overwrite currentJob). The tabbed
+ *     layout renders from `result` directly. ReopenIndicatorChip shows
+ *     below the breadcrumb line.
  */
 import { useState } from "react";
 import { AlertCircle, AlertTriangle } from "lucide-react";
@@ -48,6 +54,7 @@ import { ExportMenu } from "@/components/ExportMenu";
 import { CompareTab } from "./results/CompareTab";
 import { MatrixTab } from "./results/MatrixTab";
 import { FilesTab } from "./results/FilesTab";
+import { ReopenIndicatorChip } from "@/components/history/ReopenIndicatorChip";
 import { joinUnder } from "@/lib/path-basename";
 import type { Algorithm } from "@shared/contracts";
 
@@ -83,14 +90,19 @@ export default function ResultsView(): JSX.Element {
   const currentJob = useAppStore((s) => s.currentJob);
   const progressEvents = useAppStore((s) => s.progressEvents);
   const setView = useAppStore((s) => s.setView);
+  const reopenedJobId = useAppStore((s) => s.reopenedJobId);
+  const reopenedCreatedAt = useAppStore((s) => s.reopenedCreatedAt);
+  const reopenedJobDir = useAppStore((s) => s.reopenedJobDir);
   const [activeTab, setActiveTab] = useState<string>("compare");
   const reduce = useReducedMotion();
 
   // ----- Empty / Cancelled / Failed states (per UI-SPEC §Empty / Loading /
   // Cancelled States — Results view section). -----
 
-  // Empty: no job at all → direct-nav placeholder (UI-SPEC verbatim).
-  if (!currentJob) {
+  // Empty: no job at all AND not in reopen mode → direct-nav placeholder.
+  // In reopen mode (reopenedJobId !== null), currentJob may be null (D-12) —
+  // skip this early return so the tabbed layout can render from `result`.
+  if (!currentJob && reopenedJobId === null) {
     return (
       <section className="mx-auto max-w-[720px] p-12 text-center">
         <h2 className="font-display text-lg font-semibold text-gray-900">
@@ -104,7 +116,8 @@ export default function ResultsView(): JSX.Element {
   }
 
   // Cancelled: a run was cancelled before result.json was written.
-  if (currentJob.status === "cancelled") {
+  // Only relevant for the live currentJob (not reopen mode).
+  if (currentJob?.status === "cancelled" && reopenedJobId === null) {
     return (
       <section className="mx-auto max-w-[560px] p-12 text-center">
         <div className="mx-auto inline-flex h-8 w-8 items-center justify-center">
@@ -134,7 +147,8 @@ export default function ResultsView(): JSX.Element {
   }
 
   // Failed: worker exited non-zero. Surface the last `error` event's message.
-  if (currentJob.status === "failed") {
+  // Only relevant for the live currentJob (not reopen mode).
+  if (currentJob?.status === "failed" && reopenedJobId === null) {
     const lastError = [...progressEvents]
       .reverse()
       .find((e) => e.type === "error");
@@ -202,6 +216,11 @@ export default function ResultsView(): JSX.Element {
 
   // ----- Loaded state — tabbed layout. -----
 
+  // In reopen mode, use the reopened job's id/dir for the ExportMenu;
+  // in live mode, use the currentJob's (currentJob is always non-null here).
+  const exportJobId = reopenedJobId ?? currentJob!.id;
+  const exportJobDir = reopenedJobDir ?? currentJob!.jobDir;
+
   // Build breadcrumb per mode:
   //   Single: `EAVA · Neonate · Mozambique · 1190 records` (Phase 2)
   //   Ensemble: `Ensemble · EAVA + InSilicoVA + InterVA · Neonate · Mozambique · 1190 records` (D-18)
@@ -245,9 +264,19 @@ export default function ResultsView(): JSX.Element {
           <h2 className="font-display text-lg font-semibold leading-snug text-gray-900">
             Results
           </h2>
-          <ExportMenu jobId={currentJob.id} jobDir={currentJob.jobDir} />
+          <ExportMenu jobId={exportJobId} jobDir={exportJobDir} />
         </div>
         <p className="font-sans text-sm text-gray-500">{breadcrumb}</p>
+        {/* Reopen indicator chip — shown when viewing a past result (D-12) */}
+        {reopenedJobId !== null && reopenedCreatedAt !== null ? (
+          <div className="mt-2">
+            <ReopenIndicatorChip
+              variant="result"
+              jobId={reopenedJobId}
+              createdAt={reopenedCreatedAt}
+            />
+          </div>
+        ) : null}
       </header>
 
       <TabsBar
