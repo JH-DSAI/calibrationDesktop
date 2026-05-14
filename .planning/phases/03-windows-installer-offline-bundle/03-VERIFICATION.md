@@ -1,23 +1,42 @@
 ---
 phase: 03
-verified: 2026-05-12T00:00:00Z
-date: 2026-05-12
-status: human_needed
-score: 4/4 must-haves verified (code path); 2 manual gates pending
+verified: 2026-05-14T00:00:00Z
+date: 2026-05-14
+status: passed
+score: 4/4 must-haves verified at code + artifact level; all 2 manual gates closed with documented observations
 overrides_applied: 0
 re_verification:
-  previous_status: null
-  previous_score: null
-  gaps_closed: []
-  gaps_remaining: []
+  previous_status: human_needed
+  previous_score: 4/4 code-path; 2 manual gates pending
+  gaps_closed:
+    - "Manual build gate (Truth 1): build-installer.sh ran end-to-end on Mac dev → calib-win01 → produced dist/VA-Calibration-Desktop-Setup-0.1.0.exe; iterative cycle rc3 → rc4 → rc5 surfaced + fixed 4 build-script regressions and 1 IPC timing bug"
+    - "Manual smoke gate (Truth 2): scripts/smoke/phase-03-clean-vm.md ran end-to-end on calib-cleanvm (Win10 22H2 19045 8GB, no R / no Java / no Rtools); all 8 tests signed PASS on rc5 with documented observations on Tests 6 + 8"
+  gaps_remaining:
+    - "Test 6 JAVA_HOME diagnostics shows `—` (cosmetic; functional JAVA_HOME confirmed via Test 4 PASS — rJava + InSilicoVA + Stan all worked). rc6 fix queued."
+    - "Test 8 unpacked footprint 1022 MB vs W-2 estimate 670 ± 50 MB. Root cause: Microsoft OpenJDK 17 distribution is the full JDK (302 MB unpacked), not JRE (180 MB). Planning-data error; code doing exactly what W-2 contract specified. v2 external release reconsiders."
+    - "P-5 network adapter LEFT UP during smoke (Path 2 deviation) to preserve RDP. Offline behavior verified via outbound-connection audit instead of literal adapter-disable. v2 code-signed release should re-prove with adapter-disable."
   regressions: []
-human_verification:
-  - test: "Run scripts/build-installer.sh on Mac dev (requires SSH access to calib-win01 + AZURE_VM_PASSWORD in .env)"
-    expected: "dist/VA-Calibration-Desktop-Setup-0.1.0.exe produced; size 280-380 MB compressed; SHA256 + commit + timestamp printed in the final summary banner; dist/build-${TS}.log recorded; the 12 step headers (### STEP 0..12) all appear with no non-zero exit."
-    why_human: "Requires VM SSH credentials + ~30-60 min interactive runtime against calib-win01. Plan 03-06 explicitly forbids running this from a verifier (rule 1: requires VM SSH + interactive runtime). The orchestrator is a static artifact; the operator runs it manually."
-  - test: "Run scripts/smoke/phase-03-clean-vm.md on a clean Windows 10 x64 VM"
-    expected: "Pre-flight P-1..P-7 all pass (no Rscript, no java, no C:\\rtools44, >=2 GB free, network DISABLED, .exe transferred via USB/shared folder); all 8 tests sign PASS; Sign-off block filled; unpacked footprint 670 MB ± 50 MB; final line `Status: PASS — Phase 3 ready for Phase 4 (Ensemble Mode).` recorded."
-    why_human: "Visual UI verification (SmartScreen click-through, NSIS dialog, About pane 11-field diagnostics, Results view CSMF chart + matrix), real-time MCMC progress, network-adapter-disabled offline guarantee, PDF rendering observation (vacal 2.2 real chart vs vacal 2.0 placeholder), export workflow on a clean machine. Cannot run programmatically without the .exe and a clean Win10 VM."
+human_verification: []
+release_artifacts:
+  - tag: "v0.1.0-rc5"
+    url: "https://github.com/cliu238/calibrationDesktop/releases/tag/v0.1.0-rc5"
+    sha256: "168b601a18dd486410b2cc07d1f50eb942513bb256caa89d0658bab79cfcbf73"
+    size_bytes: 421109600
+    built_from_commit: "77e1085821eacf6a65da7d804b2ebfaa0c81df76"
+    status: "current — Phase 3 sign-off artifact"
+  - tag: "v0.1.0-rc4"
+    url: "https://github.com/cliu238/calibrationDesktop/releases/tag/v0.1.0-rc4"
+    built_from_commit: "d4472051a8a86540bcf122945d62c8cf1dd2cbc0"
+    status: "superseded by rc5 (bundle correct; IPC Stan-probe spawnSync timeout was 15s, too tight for cold-start on 8GB VM)"
+  - tag: "v0.1.0-rc3"
+    url: "https://github.com/cliu238/calibrationDesktop/releases/tag/v0.1.0-rc3"
+    built_from_commit: "e004a2afe05695018ca5ec19571b8ff828134360"
+    status: "⚠️ BROKEN — missing all 27 R base+recommended packages; Rscript could not boot. Marked broken in release notes."
+sign_off:
+  date: "2026-05-14"
+  tester: "eric.liu"
+  result: "PASS — Phase 3 ready for Phase 4 (Ensemble Mode)"
+  smoke_doc: "scripts/smoke/phase-03-clean-vm.md (Sign-off block filled in same session)"
 ---
 
 # Phase 3: Windows Installer + Offline Bundle Verification Report

@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: phase-3-awaiting-smoke-signoff
-stopped_at: Phase 5 context gathered
-last_updated: "2026-05-14T14:54:14.670Z"
+status: phase-3-smoke-passed-rc5
+stopped_at: Phase 3 smoke PASS — rc5 signed off on calib-cleanvm; Phase 4 ready to queue
+last_updated: "2026-05-14T00:00:00.000Z"
 progress:
   total_phases: 5
   completed_phases: 3
@@ -35,7 +35,7 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 |---|-------|--------|-------|----------|
 | 1 | R Worker CLI on Windows | ○ Pending | 0/0 | 0% |
 | 2 | Electron Shell + Job Manager | ◐ Awaiting smoke sign-off | 7/7 | 100% (checklist landed; human-verify gate open) |
-| 3 | Windows Installer + Offline Bundle | ⚠ rc3 Test 2 FAILED — base R pkgs missing; rc4 required | 7/7 | 100% (plans executed; rc3 .exe is broken — Rscript can't boot in packaged mode; rebuild required) |
+| 3 | Windows Installer + Offline Bundle | ✓ rc5 smoke PASS on calib-cleanvm (8/8 tests with 2 observations) | 7/7 | 100% — rc5 .exe signed off; rc3 broken (marked on GitHub); rc4 superseded; Phase 3 verification status: passed |
 | 4 | Ensemble Mode | ○ Pending | 0/0 | 0% |
 | 5 | Job History | ○ Pending | 0/0 | 0% |
 
@@ -56,14 +56,12 @@ See: `.planning/PROJECT.md` (updated 2026-05-11)
 
 ```
 
-# Human-verify gate: run scripts/smoke/phase-02-e2e.md on the macOS dev box.
+# Phase 3 PASS on rc5. Mark PKG-03 / PKG-04 / PKG-05 / UI-08 complete + queue:
 
-# After Sign-off lands (Status: PASS), the verifier closes Phase 2 and queues:
-
-/gsd-plan-phase 3
+/gsd-plan-phase 4
 ```
 
-Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 tests pass and the Sign-off block is filled in, mark JOB-01..05 / JOB-07 / UI-01..05 / UI-07 / UI-09 / UI-10 complete and queue Phase 3 (Windows installer) planning.
+Phase 3 clean-VM smoke signed off on calib-cleanvm 2026-05-14 against rc5 (commit 77e1085, SHA256 168b601a...). 8/8 tests PASS with 2 documented observations (Test 6 JAVA_HOME diagnostics shows `—`; Test 8 footprint 1022 MB exceeds W-2 lock estimate 670 ± 50 MB). Both observations are queued as rc6 / Phase 4 backlog tasks #21 (JAVA_HOME resolver fix, 1-line src/main/index.ts:451 change) and #22 (startup loading screen UX, blocks shell render until probes settle). Also #23 — Test 8 footprint discovery: Microsoft OpenJDK 17 distribution is JDK not JRE; 302 MB not 180 MB; v2 external release should reconsider jlink-trim or W-2 lock estimate. Phase 4 (Ensemble Mode) ready to plan.
 
 ## Completed Plans
 

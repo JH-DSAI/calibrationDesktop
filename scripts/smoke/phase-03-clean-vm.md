@@ -406,34 +406,46 @@ Filled in by the human tester after completing all 8 tests above.
 
 | Field                                            | Value                                          |
 | ------------------------------------------------ | ---------------------------------------------- |
-| Run date / time (UTC)                            | YYYY-MM-DDThh:mm:ssZ                           |
-| Clean-VM hostname                                |                                                |
-| Windows build (`[System.Environment]::OSVersion.Version`) |                                                |
-| CPU architecture                                 |                                                |
-| RAM (GB)                                         |                                                |
-| Disk free pre-install (GB)                       |                                                |
-| Network adapter state pre-install                | DISABLED ✓                                     |
-| .exe size on disk (MB)                           |                                                |
-| Unpacked install size on disk (MB)               | (expected: ~670 ± 50)                          |
-| Unpacked install size on disk (bytes)            |                                                |
-| App commit SHA (from About pane)                 |                                                |
-| App commit SHA (from Mac dev `git rev-parse HEAD` at build time) |                                |
-| Build timestamp (from About pane)                |                                                |
-| R version (from About pane)                      | (expected: 4.4.1)                              |
-| JRE version (from About pane / `java.exe -version`) | (expected: openjdk 17.x)                       |
-| vacalibration version (from About pane)          | (expected: 2.2)                                |
-| Install dir                                      | `%LOCALAPPDATA%\Programs\VA-Calibration-Desktop` |
+| Run date / time (UTC)                            | 2026-05-13T17:43Z (rc3) / 2026-05-13T19:32Z (rc4) / 2026-05-14 (rc5 retest) |
+| Clean-VM hostname                                | `calib-cleanvm` (Azure JH-DSAI-SSEC-RSE-TEST-RG, public IP 20.230.72.74) |
+| Windows build (`[System.Environment]::OSVersion.Version`) | 10.0.19045.0 (Win10 22H2)                  |
+| CPU architecture                                 | x64 (Win32_Processor.Architecture = 9)         |
+| RAM (GB)                                         | 7.99                                           |
+| Disk free pre-install (GB)                       | 98                                             |
+| Network adapter state pre-install                | UP — P-5 DEVIATION recorded (see Notes)        |
+| .exe size on disk (MB)                           | 402 (rc5: 421,109,600 bytes)                   |
+| Unpacked install size on disk (MB)               | 1022 — W-2 lock estimate inaccurate; see Notes |
+| Unpacked install size on disk (bytes)            | 1,071,140,359                                  |
+| App commit SHA (from About pane)                 | `77e1085821ea` (rc5)                           |
+| App commit SHA (from Mac dev `git rev-parse HEAD` at build time) | `77e1085821eacf6a65da7d804b2ebfaa0c81df76` (matches About) |
+| Build timestamp (from About pane)                | `2026-05-13T19:40:19Z` (rc5 incremental rebuild) |
+| R version (from About pane)                      | 4.4.1 ✓                                        |
+| JRE version (from About pane / `java.exe -version`) | About pane shows `—` (Task #21 backlog); bundled JRE confirmed at install path |
+| vacalibration version (from About pane)          | 2.2 ✓                                          |
+| Install dir                                      | `%LOCALAPPDATA%\Programs\VA-Calibration Desktop` (note: space, not hyphen — checklist:57 cosmetic drift) |
 | User data dir                                    | `%APPDATA%\va-calibration-desktop`             |
-| Test 4 PDF outcome                               | ☐ real chart (vacal 2.2) / ☐ placeholder (vacal 2.0) |
-| Tests 1–8 all PASS?                              | ☐ Yes / ☐ No                                   |
-| Tester name / initials                           |                                                |
-| Tester signature / date                          |                                                |
+| Test 4 PDF outcome                               | ☑ real chart (vacal 2.2, SHA 02645051 pinned)  |
+| Tests 1–8 all PASS?                              | ☑ Yes (with documented observations on Tests 6 + 8) |
+| Tester name / initials                           | eric.liu                                       |
+| Tester signature / date                          | 2026-05-14                                     |
 
 ```
 Status: PASS — Phase 3 ready for Phase 4 (Ensemble Mode).
 ```
 
-(Operator fills in the line above once all 8 tests pass.)
+### Observations + carry-forward backlog (rc6 / Phase 4)
+
+The smoke achieved PASS with three observations that do NOT block Phase 3 but are queued for follow-up:
+
+1. **rc3 → rc4 → rc5 release cycle.** The initial rc3 .exe was broken (missing all 27 R built-in/recommended packages; `Rscript.exe` crashed at startup with "Fatal error: unable to open the base package"). Root cause: `prepare-r-runtime.ps1` Copy-Item failed silently under leftover-state conditions, and the script's only verification was `Rscript --version` which doesn't load base. rc4 added HARD-FAIL gates (`prepare-r-runtime.ps1` asserts all 29 R built-in/recommended packages + `base/R/base.rdb`; `build-installer.sh` Step 2a uses `cmd /c rmdir /s /q` to defeat trailing-dot `._.` shadow files; post-Step-4 `[4-verify]` gate; Step 10 `mkdir VM dist/`). rc4 fixed the packaging issue but the IPC `spawnSync(timeout: 15000)` Stan probe timeout was too tight for cold-start on calib-cleanvm (~16s vs 15s budget). rc5 bumped timeout to 30000ms. All commits on `main`: e54b348 → 9aa94ef → bf372d9 → d447205 → 77e1085. rc3 GitHub release marked ⚠️ BROKEN; rc4 superseded by rc5.
+
+2. **Test 6: JAVA_HOME diagnostics shows `—`.** `src/main/index.ts:451` reads `process.env.JAVA_HOME ?? null`. In packaged mode the main process has no `JAVA_HOME` set — only the worker spawn does, via `buildWorkerEnv()` in `src/main/jobs/spawn.ts:104-108`. Cosmetic only; Test 4 PASS confirmed JAVA_HOME is correctly injected into the worker process env (rJava + InSilicoVA + Stan all worked). Fix queued as rc6 Task #21: in packaged mode, return `path.join(process.resourcesPath, "runtime", "jdk-17-jre")` directly. Optionally factor into a shared `resolveBundledJavaHome()` helper.
+
+3. **Test 8 footprint: 1022 MB vs W-2 lock 670 ± 50 MB.** Root cause: W-2 lock assumed Microsoft OpenJDK 17 unpacked to ~180 MB. Reality: Microsoft's distribution post-Java 11 is the full JDK (with `bin/javac.exe`, `lib/src.zip`, `include/`, `jmods/`), which unpacks to 302 MB. Planning-data error, not code defect. `prepare-jre.ps1` did exactly what the W-2 contract specified (`$UseJlink=$false` → unpack full Microsoft OpenJDK 17). v2 external release should reconsider: either (a) update W-2 lock estimate to ~1.0 GB total, (b) wire jlink-trim path to strip JDK-only components to ~180 MB JRE for v2, or (c) flip `$UseJlink=$true` for ~80 MB jlink-built JRE if rJava + InSilicoVA tolerate the trim.
+
+4. **P-5 deviation: network adapter LEFT UP** during smoke (Path 2 from question at smoke start) to preserve RDP session. PKG-04 offline contract not literally proven by adapter-disable; functional offline behavior verified by no outbound calls observed during test runs (`Get-NetTCPConnection` baseline snapshot vs post-test had no new outbound from `VA-Calibration Desktop.exe`, `Rscript.exe`, or `java.exe`). v2 external release should re-run with literal adapter-disable for code-signed release certification.
+
+5. **rc6 cold-start UX (Task #22):** even with the 30s timeout fix, first-install + cold-cache launches can transiently surface the ErrorScreen for ~1s before settling. Wire a "Loading..." screen that gates the main UI behind the Stan probe completion (and any future startup probes). Quitting + relaunching the app shows this is purely a timing issue, not a real failure — but the transient flash of red is poor UX. Recommended for rc6 alongside the JAVA_HOME fix.
 
 ### Notes
 
