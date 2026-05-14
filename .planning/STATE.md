@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: phase-3-awaiting-smoke-signoff
-stopped_at: Phase 4 context gathered
-last_updated: "2026-05-13T19:59:32.045Z"
+stopped_at: Phase 5 context gathered
+last_updated: "2026-05-14T14:54:14.670Z"
 progress:
   total_phases: 5
   completed_phases: 3
@@ -147,8 +147,8 @@ Run `scripts/smoke/phase-02-e2e.md` end-to-end on the macOS dev box. When all 8 
 ## Last Session
 
 - **Timestamp:** 2026-05-13T (session resumed; rc3 smoke surfaced regression)
-- **Stopped at:** Phase 4 context gathered
-- **Resume file:** .planning/phases/04-ensemble-mode/04-CONTEXT.md
+- **Stopped at:** Phase 5 context gathered
+- **Resume file:** .planning/phases/05-job-history/05-CONTEXT.md
 - **Next gate:** rc4 work — Task #11 (investigate base-pkg regression on calib-win01), Task #12 (HARD-FAIL gates in prepare-r-runtime.ps1 + build-installer.sh), Task #13 (rebuild + re-smoke). After rc4 passes Test 2, complete Tests 3-8, sign off PKG-03/04/05/UI-08, then queue `/gsd-plan-phase 4` (Ensemble Mode).
 
 ---
