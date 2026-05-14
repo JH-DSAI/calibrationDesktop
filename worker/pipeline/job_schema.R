@@ -81,8 +81,14 @@ validate_job <- function(job) {
   }
 
   # ---- Determine mode: single vs ensemble --------------------------------
+  # Detection per D-12: algorithm length is authoritative.
+  # Additionally: if csv_path is already a list (JSON object), treat as ensemble
+  # even if algorithm length == 1 — this surfaces ensemble_needs_two_algos for
+  # the user who selected only one algorithm in ensemble mode (Test 5 contract).
   algorithm_raw <- params[["algorithm"]]
-  is_ensemble   <- is.character(algorithm_raw) && length(algorithm_raw) >= 2L
+  csv_path_raw  <- input[["csv_path"]]
+  is_ensemble   <- (is.character(algorithm_raw) && length(algorithm_raw) >= 2L) ||
+                   (is.list(csv_path_raw))
 
   # ---- Branch: single-algorithm mode (Phase 1, byte-identical) -----------
   if (!is_ensemble) {
@@ -186,7 +192,7 @@ validate_job <- function(job) {
     }
 
     # --- 4. csv_path must be a named list ---------------------------------
-    csv_path_raw <- input[["csv_path"]]
+    # csv_path_raw is already set above from input[["csv_path"]] during mode detection
     csv_path_normalized <- NULL
 
     if (is.null(csv_path_raw) || !is.list(csv_path_raw) ||

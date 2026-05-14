@@ -22,6 +22,8 @@ frozen_error <- function(key, ...) {
     r_crash                = "The R worker stopped before producing results. Export diagnostics for details.",
     nburn_ge_nmcmc         = "Burn-in must be smaller than total MCMC iterations.",
     nthin_lt_1             = "Thinning interval must be at least 1.",
+    ensemble_needs_two_algos         = "Ensemble calibration requires at least two algorithms.",
+    ensemble_needs_one_file_per_algo = "Ensemble mode requires one file per algorithm.",
     empty_id_row           = "Row {n} has an empty ID.",
     # WORK-11: missing misclassification matrix — exact triple is embedded by
     # matrix_unavailable_error() in missing_matrix.R.  Use that function when
