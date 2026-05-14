@@ -19,6 +19,7 @@
  *
  * Pattern mirrors CancelModal.tsx (Phase 2) exactly for structure and animation.
  */
+import { useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion, useReducedMotion } from "framer-motion";
 import { formatSizeMB } from "@/lib/history-format";
@@ -53,6 +54,7 @@ export function DeleteConfirmModal({
   onCancel,
   onConfirm,
 }: DeleteConfirmModalProps): JSX.Element {
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
 
   const backdropAnim = reduce
@@ -93,10 +95,7 @@ export function DeleteConfirmModal({
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            const btn = document.querySelector<HTMLButtonElement>(
-              'button[data-delete-modal="cancel"]',
-            );
-            btn?.focus();
+            cancelBtnRef.current?.focus();
           }}
         >
           <motion.div
@@ -118,6 +117,7 @@ export function DeleteConfirmModal({
             ) : null}
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
+                ref={cancelBtnRef}
                 type="button"
                 data-delete-modal="cancel"
                 onClick={onCancel}
