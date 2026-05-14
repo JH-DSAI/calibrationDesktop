@@ -17,6 +17,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc-channels";
 import type {
+  Algorithm,
   JobJson,
   NdjsonEvent,
   ResultFileMeta,
@@ -257,7 +258,7 @@ const api = {
      */
     async start(
       jobJson: JobJson,
-      csvSourcePaths: string | Record<string, string>,
+      csvSourcePaths: string | Record<Algorithm, string>,
     ): Promise<JobStartResult> {
       return (await ipcRenderer.invoke(IPC.jobStart, {
         jobJson,

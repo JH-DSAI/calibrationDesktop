@@ -5,6 +5,7 @@
 // copyFile).
 
 import type {
+  Algorithm,
   JobJson,
   NdjsonEvent,
   ResultFileMeta,
@@ -135,7 +136,7 @@ export interface JobApi {
    * Single mode: csvSourcePaths is a string (absolute path to the user's CSV).
    * Ensemble mode (Phase 4 D-14): csvSourcePaths is a Record<algo, absolutePath>.
    */
-  start(jobJson: JobJson, csvSourcePaths: string | Record<string, string>): Promise<JobStartResult>;
+  start(jobJson: JobJson, csvSourcePaths: string | Record<Algorithm, string>): Promise<JobStartResult>;
   /** Cancel a running job. SIGTERM → 3 s grace → SIGKILL. */
   cancel(jobId: string): Promise<JobCancelResult>;
   /** Read result.json + file metadata for a completed job. */
