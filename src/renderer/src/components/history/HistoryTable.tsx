@@ -59,7 +59,7 @@ function sortEntries(
 ): JobHistoryEntry[] {
   const sorted = [...entries].sort((a, b) => {
     if (column === "createdAt") {
-      return String(b.createdAt).localeCompare(String(a.createdAt));
+      return String(a.createdAt).localeCompare(String(b.createdAt));
     }
     if (column === "status") {
       const aOrd = STATUS_ORDER[a.status] ?? 99;
