@@ -78,15 +78,22 @@ function compileSource() {
   );
   writeFileSync(path.join(TEST_SRC, "results-transform.ts"), rewritten);
 
-  // Minimal type stub for the contracts module — only the types referenced
-  // by results-transform.ts.
+  // Minimal type stub for the contracts module — all types referenced
+  // by results-transform.ts (including Phase 4 ensemble additions).
   writeFileSync(
     path.join(TEST_SRC, "contracts.ts"),
-    `export type AgeGroup = "neonate" | "child";
+    `export type Algorithm = "eava" | "insilicova" | "interva";
+export type AgeGroup = "neonate" | "child";
 export interface MisclassMatrixEntry {
   matrix: number[][];
   champs_causes: string[];
   va_causes: string[];
+}
+export interface EnsemblePerAlgoEntry {
+  uncalibrated_csmf:   Record<string, number>;
+  calibrated_csmf:     Record<string, number>;
+  calibrated_ci_lower: Record<string, number>;
+  calibrated_ci_upper: Record<string, number>;
 }
 export interface ResultJson {
   n_records: number;
@@ -98,7 +105,7 @@ export interface ResultJson {
   calibrated_csmf: Record<string, number>;
   calibrated_ci_lower: Record<string, number>;
   calibrated_ci_upper: Record<string, number>;
-  per_algorithm: null;
+  per_algorithm: null | Record<Algorithm, EnsemblePerAlgoEntry>;
   misclassification_matrix: Record<string, MisclassMatrixEntry>;
   cause_display_names: Record<string, string>;
   cause_order: string[];

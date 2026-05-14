@@ -14,6 +14,7 @@
     "test:renderer-schema": "node tests/renderer/test-new-job-schema.mjs",
     "test:progress-helpers": "node tests/renderer/test-progress-helpers.mjs",
     "test:results-transform": "node tests/renderer/test-results-transform.mjs",
+    "test:ensemble-results-transform": "node tests/renderer/test-ensemble-results-transform.mjs",
     "test:ensemble-manager": "node tests/main/test-ensemble-manager.mjs",
     "dist:win": "electron-builder --win nsis --config electron-builder.yml",
     "dist:win:dir": "electron-builder --win dir --config electron-builder.yml",
