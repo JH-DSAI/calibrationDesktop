@@ -90,6 +90,14 @@ if (!isTRUE(job_result$ok)) {
   for (err in job_result$errors) {
     writeLines(err, con = stderr())
   }
+  # Emit a terminal ndjson line to stdout so the main process sees a
+  # sawTerminalEvent (avoids synthetic stderrTail error with raw path text).
+  cat(jsonlite::toJSON(list(
+    type      = "error",
+    phase     = "data-prep",
+    message   = job_result$errors[[1]],
+    timestamp = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  ), auto_unbox = TRUE), "\n", sep = "")
   exit_with(1L)
 }
 job <- job_result$normalized
