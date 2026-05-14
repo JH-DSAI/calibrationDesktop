@@ -520,7 +520,18 @@ write_summary_csv <- function(result_obj, out_dir, emitter) {
 write_misclass_csv <- function(result_obj, out_dir, emitter) {
 
   algo_names <- names(result_obj$misclassification_matrix)
-  stopifnot(length(algo_names) >= 1)
+
+  # Guard: handle NULL or empty misclassification_matrix gracefully.
+  # A NULL result_obj$misclassification_matrix indicates the vacalibration
+  # result did not contain any recognised matrix field — emit a frozen error
+  # and return empty rather than throwing a bare stopifnot message.
+  if (is.null(result_obj$misclassification_matrix) || length(algo_names) == 0L) {
+    if (!is.null(emitter)) {
+      ndjson_emit(emitter, "error", "post-processing",
+                  "No misclassification matrix available in result object.")
+    }
+    return(invisible(character(0L)))
+  }
 
   # ---- Branch: single vs ensemble ----------------------------------------
   # Single mode: exactly 1 key → write misclass_matrix.csv (Phase 1 name, unchanged)
