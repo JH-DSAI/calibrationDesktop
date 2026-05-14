@@ -76,6 +76,21 @@ export interface AppState {
    */
   historyErrorJobId: string | null;
 
+  // ----- Phase 5 Plan 03: Reopen mode slots -----
+  /**
+   * Discriminant for "is the active view in reopen mode?".
+   * Set when the user reopens a past job. null means live/new-job mode.
+   * Setting to null also clears reopenedCreatedAt + reopenedTerminalStatus.
+   */
+  reopenedJobId: string | null;
+  /** ISO createdAt of the reopened entry (from JobHistoryEntry.createdAt). */
+  reopenedCreatedAt: string | null;
+  /**
+   * Terminal status of the reopened entry when destination === "progress".
+   * null for destination === "results" (done jobs) or when not in reopen mode.
+   */
+  reopenedTerminalStatus: "cancelled" | "failed" | null;
+
   // ----- actions -----
   setView: (v: AppView) => void;
   setCurrentJob: (j: JobRecord | null) => void;
@@ -101,6 +116,15 @@ export interface AppState {
    * slots stay consistent (UI-SPEC §"Error Rendering Rules").
    */
   clearHistoryError: () => void;
+
+  // ----- Phase 5 Plan 03: Reopen mode setters -----
+  /**
+   * Set when navigating to a past job's view. Setting to null also clears
+   * reopenedCreatedAt and reopenedTerminalStatus (keeps invariants tight).
+   */
+  setReopenedJobId: (id: string | null) => void;
+  setReopenedCreatedAt: (createdAt: string | null) => void;
+  setReopenedTerminalStatus: (status: "cancelled" | "failed" | null) => void;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -118,6 +142,11 @@ export const useAppStore = create<AppState>()((set) => ({
   historyLoading: false,
   historyError: null,
   historyErrorJobId: null,
+
+  // Phase 5 Plan 03: Reopen mode slot defaults
+  reopenedJobId: null,
+  reopenedCreatedAt: null,
+  reopenedTerminalStatus: null,
 
   setView: (v) => set({ currentView: v }),
   setCurrentJob: (j) => set({ currentJob: j }),
@@ -140,6 +169,10 @@ export const useAppStore = create<AppState>()((set) => ({
       currentResultFiles: null,
       mcmcProgress: null,
       // Phase 5 D-24 — history slots persist across new jobs.
+      // Phase 5 Plan 03 — reopen mode is cleared when starting a new run.
+      reopenedJobId: null,
+      reopenedCreatedAt: null,
+      reopenedTerminalStatus: null,
     }),
 
   // Phase 5 D-19 history setters
@@ -150,6 +183,16 @@ export const useAppStore = create<AppState>()((set) => ({
   setHistoryError: (error) => set({ historyError: error }),
   setHistoryErrorJobId: (jobId) => set({ historyErrorJobId: jobId }),
   clearHistoryError: () => set({ historyError: null, historyErrorJobId: null }),
+
+  // Phase 5 Plan 03: Reopen mode setters
+  setReopenedJobId: (id) =>
+    set(
+      id === null
+        ? { reopenedJobId: null, reopenedCreatedAt: null, reopenedTerminalStatus: null }
+        : { reopenedJobId: id },
+    ),
+  setReopenedCreatedAt: (createdAt) => set({ reopenedCreatedAt: createdAt }),
+  setReopenedTerminalStatus: (status) => set({ reopenedTerminalStatus: status }),
 }));
 
 /**
