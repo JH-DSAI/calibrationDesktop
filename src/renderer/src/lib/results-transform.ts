@@ -25,7 +25,7 @@
  * in `cause_order` is appended at the end so a partial cause_order does
  * not silently drop bars.
  */
-import type { ResultJson } from "@shared/contracts";
+import type { Algorithm, ResultJson } from "@shared/contracts";
 
 /** En-dash, U+2013. Used in CI range strings per UI-SPEC §Typography. */
 export const EN_DASH = "–";
@@ -212,4 +212,85 @@ export function formatCiFromPercent(low: number, high: number): string {
 /** Round to one decimal place. */
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/**
+ * Build per-cause rows for a single algorithm's accordion sub-chart +
+ * table in the ensemble Compare tab.
+ *
+ * This is the ensemble-only sibling to `buildCompareRows`. It reads from
+ * `result.per_algorithm[algo]` instead of the top-level CSMF fields.
+ *
+ * Order: `result.cause_order` first (same first-occurrence rule as
+ * `buildCompareRows`); any key in the algo's `calibrated_csmf` not in
+ * `cause_order` is appended at the end.
+ *
+ * Guards:
+ *   - Throws if `result.ensemble !== true` — this function must never be
+ *     called on a single-mode result.
+ *   - Throws if `result.per_algorithm` is null/missing the requested algo.
+ *
+ * @param result - The full ResultJson (post-04-02 ensemble shape).
+ * @param algo   - One of the Algorithm values ("eava" | "insilicova" | "interva").
+ * @returns CompareRow[] shaped identically to `buildCompareRows` output.
+ */
+export function buildPerAlgoCompareRows(
+  result: ResultJson,
+  algo: Algorithm,
+): CompareRow[] {
+  // Guard: buildPerAlgoCompareRows requires result.ensemble === true
+  if (!result.ensemble) {
+    throw new Error(
+      "buildPerAlgoCompareRows requires result.ensemble === true",
+    );
+  }
+
+  // Guard: per_algorithm must contain the requested algorithm
+  const entry = result.per_algorithm?.[algo];
+  if (!entry) {
+    throw new Error(
+      `No per_algorithm entry for algorithm '${algo}' in result.json`,
+    );
+  }
+
+  // Build cause order using the same first-occurrence rule as buildCompareRows.
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const key of result.cause_order) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(key);
+    }
+  }
+  for (const key of Object.keys(entry.calibrated_csmf)) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(key);
+    }
+  }
+
+  return ordered.map((cause): CompareRow => {
+    const rawUncal = entry.uncalibrated_csmf[cause] ?? 0;
+    const rawCal = entry.calibrated_csmf[cause] ?? 0;
+    const rawLow = entry.calibrated_ci_lower[cause] ?? rawCal;
+    const rawHigh = entry.calibrated_ci_upper[cause] ?? rawCal;
+
+    // Same precision approach as buildCompareRows: multiply by 100 but do
+    // NOT round here. Display formatting happens at the display boundary
+    // via formatPctFromPercent / formatCiFromPercent.
+    const uncalibrated = rawUncal * 100;
+    const calibrated = rawCal * 100;
+    const ciLow = rawLow * 100;
+    const ciHigh = rawHigh * 100;
+
+    return {
+      cause,
+      label: result.cause_display_names[cause] ?? cause,
+      uncalibrated,
+      calibrated,
+      ciLow,
+      ciHigh,
+      ci: [ciLow, ciHigh],
+    };
+  });
 }

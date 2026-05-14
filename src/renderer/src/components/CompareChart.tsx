@@ -35,6 +35,12 @@ import { formatCiFromPercent, formatPctFromPercent } from "@/lib/results-transfo
 
 interface CompareChartProps {
   rows: CompareRow[];
+  /**
+   * Chart container height in pixels. Default 320 (Phase 2 primary chart).
+   * EnsembleAccordionRow passes height={200} for the per-algo sub-charts
+   * (UI-SPEC §Compare tab Ensemble mode layout — 320px primary vs 200px sub).
+   */
+  height?: number;
 }
 
 const HERITAGE_BLUE = "#002D72";
@@ -109,7 +115,7 @@ function CompareTooltip(
   );
 }
 
-export function CompareChart({ rows }: CompareChartProps): JSX.Element {
+export function CompareChart({ rows, height = 320 }: CompareChartProps): JSX.Element {
   const reduce = useReducedMotion();
   // UI-SPEC §Motion contract item 7: animation enabled by default; flipped
   // off when prefers-reduced-motion is set.
@@ -140,7 +146,7 @@ export function CompareChart({ rows }: CompareChartProps): JSX.Element {
         Bar chart comparing uncalibrated and calibrated CSMF for {rows.length}{" "}
         causes. Calibrated bars include 95% credible interval error bars.
       </figcaption>
-      <ResponsiveContainer width="100%" height={320}>
+      <ResponsiveContainer width="100%" height={height}>
         <BarChart
           data={data}
           margin={{ top: 16, right: 16, bottom: 48, left: 56 }}
