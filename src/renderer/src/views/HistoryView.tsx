@@ -347,8 +347,10 @@ export function HistoryView(): JSX.Element {
             onChange={setHistoryFilter}
           />
 
-          {/* Case B: filter yields zero rows but entries exist */}
-          {filteredEntries.length === 0 ? (
+          {/* Case B: filter yields zero rows but entries exist.
+              Guard historyFilter !== "all" so TypeScript narrows the type
+              to JobStatus before passing it to EmptyState (WR-04 fix). */}
+          {filteredEntries.length === 0 && historyFilter !== "all" ? (
             <table className="w-full bg-white border border-gray-200 rounded-md shadow-sm">
               <thead>
                 <tr className="border-b border-gray-200">
@@ -364,7 +366,7 @@ export function HistoryView(): JSX.Element {
               <tbody>
                 <EmptyState
                   variant="zero-filtered"
-                  status={historyFilter as JobStatus}
+                  status={historyFilter}
                   onShowAll={() => setHistoryFilter("all")}
                 />
               </tbody>
