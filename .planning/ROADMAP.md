@@ -223,16 +223,16 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Shared types + IPC channels + frozen strings + history.ts scanner + cancelled.marker write + Node-ESM test suite (JOB-06)
+- [x] 05-01-PLAN.md — Shared types + IPC channels + frozen strings + history.ts scanner + cancelled.marker write + Node-ESM test suite (JOB-06)
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 05-02-PLAN.md — Store extension + pure formatters + 4th top-bar tab + HistoryView (table + filter chips + empty states + sub-components) (JOB-06)
+- [x] 05-02-PLAN.md — Store extension + pure formatters + 4th top-bar tab + HistoryView (table + filter chips + empty states + sub-components) (JOB-06)
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 05-03-PLAN.md — DeleteConfirmModal + ReopenIndicatorChip + HistoryView action wiring + ResultsView/ProgressView reopen-mode integration (JOB-06)
+- [x] 05-03-PLAN.md — DeleteConfirmModal + ReopenIndicatorChip + HistoryView action wiring + ResultsView/ProgressView reopen-mode integration (JOB-06)
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 05-04-PLAN.md — Phase 5 e2e smoke checklist (8 tests on macOS dev + calib-cleanvm) + human-verify sign-off gate (JOB-06)
+- [x] 05-04-PLAN.md — Phase 5 e2e smoke checklist (8 tests on macOS dev + calib-cleanvm) + human-verify sign-off gate (JOB-06)
 
 **Out of scope for this phase:** Settings view (v2), code signing (v2).
 
