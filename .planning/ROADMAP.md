@@ -183,6 +183,25 @@ Plans:
 3. UI shows overall ensemble CSMF as the primary chart; per-algorithm breakdown is collapsible
 4. Per-algorithm misclassification matrices are accessible from the result view
 
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — R job_schema ensemble branch + 2 frozen error keys + sample-job-ensemble-{2,3}.json fixtures (WORK-05)
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] 04-02-PLAN.md — run_ensemble_calibration() + outputs.R ensemble branches + run_job.R dispatcher + ndjson algorithm field (WORK-05)
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] 04-03-PLAN.md — Shared contracts widening + main-process job manager multi-CSV copy + result-reader files-driven enumeration (WORK-05, UI-06)
+
+**Wave 4** *(blocked on Wave 3 — parallel: 04-04 + 04-05)*
+- [ ] 04-04-PLAN.md — NewJobView ensemble: un-disable Mode radio, checkbox group, per-algo drop zones, per-zone preflight, inline guards (UI-06)
+- [ ] 04-05-PLAN.md — ResultsView ensemble: Compare accordion + Matrix sub-tabs + breadcrumb + window title + FilesTab dynamic order (UI-06)
+
+**Wave 5** *(blocked on Wave 4)*
+- [ ] 04-06-PLAN.md — Phase 4 e2e smoke checklists (macOS UI + calib-win01 worker-CLI) (WORK-05, UI-06)
+
 **Out of scope for this phase:** Job history.
 
 ---
