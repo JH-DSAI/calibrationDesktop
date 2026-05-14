@@ -50,6 +50,16 @@ export const IPC = {
   shellResolveSamplePath: "shell:resolve-sample-path",
   shellProbeStanModels: "shell:probe-stan-models",
   shellGetDiagnostics: "shell:get-diagnostics",
+  // Phase 5 plan 05-01 — Job History IPC surface (D-17).
+  // Request/response channels (ipcRenderer.invoke / ipcMain.handle):
+  historyList: "history:list",
+  historyReopen: "history:reopen",
+  historyDelete: "history:delete",
+  historyOpenFolder: "history:open-folder",
+  // Push channel: main -> renderer (webContents.send / ipcRenderer.on).
+  // Sent by the onExit handler in manager.ts after any terminal state
+  // transition so the History view auto-refreshes without an FS watcher (D-19).
+  historyRefetch: "history:refetch",
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];

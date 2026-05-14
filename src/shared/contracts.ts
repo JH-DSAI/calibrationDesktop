@@ -225,3 +225,87 @@ export interface ResultFileMeta {
   /** ISO-8601 mtime from fs.stat. */
   mtime: string;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 5 — Job History types (D-03, D-10, D-20, D-21).
+// Added to the end of contracts.ts; existing exports are unchanged.
+// ---------------------------------------------------------------------------
+
+/**
+ * One row in the History view's table. Derived entirely from filesystem
+ * inspection (job.json + fs.stat) per D-01 — no separate index file.
+ *
+ * D-03: typed entry surface built from job.json + filesystem stats.
+ * D-20: createdAt prefers fs.stat birthtimeMs; falls back to mtimeMs when
+ *       birthtimeMs is 0 (common on some Linux FS; irrelevant on Windows/macOS).
+ * D-21: sizeBytes sums file sizes inside the job directory (single-level).
+ */
+export interface JobHistoryEntry {
+  /** UUIDv4 job identifier — matches the subdirectory name under jobsRoot(). */
+  jobId: string;
+  /** Absolute path to the job directory (jobsRoot()/<jobId>). */
+  jobDir: string;
+  /** Derived status per D-02 derivation order. */
+  status: JobStatus;
+  /**
+   * ISO-8601 string for when the job was created.
+   * Source per D-20: fs.stat(jobDir).birthtimeMs when > 0, otherwise mtimeMs.
+   */
+  createdAt: string;
+  /**
+   * ISO-8601 string for when the job reached a terminal state, or null for
+   * running/orphan jobs. Source varies by status (per D-20):
+   *   done      → result.json mtime
+   *   cancelled → cancelled.marker mtime
+   *   failed    → log.ndjson mtime (when present), otherwise null
+   *   running   → null
+   */
+  finishedAt: string | null;
+  /** "single" for one-algorithm jobs; "ensemble" for multi-algorithm. */
+  mode: "single" | "ensemble";
+  /**
+   * Always an array (length >= 1). Single mode: length 1. Ensemble: length 2-3.
+   * Values are sorted alphabetically (D-14 normalized ordering per Phase 4).
+   * Per D-21: renderer displays these with canonical mixed-case names from
+   * DESIGN.md §3.4.1.
+   */
+  algorithms: Algorithm[];
+  ageGroup: AgeGroup;
+  country: Country;
+  /**
+   * Total bytes of all files inside the job directory (single-level scan; no
+   * recursion into subdirectories since none exist in the v1 layout). Per D-21:
+   * displayed as "X.X MB" in the Delete confirmation modal's job size line.
+   */
+  sizeBytes: number;
+}
+
+/**
+ * Return type for `history:reopen` IPC. Discriminated union on `destination`
+ * (when ok: true) per D-10 (status-aware navigation).
+ *
+ * D-10: destination determines which view the renderer navigates to after a
+ *   successful reopen. "results" -> Results view; "progress" -> Progress view
+ *   in terminal-state replay mode.
+ * D-22: corrupted-dir error path — when neither result.json nor log.ndjson
+ *   are readable, main returns ok: false with the frozen wording key so the
+ *   renderer can surface it without paraphrasing.
+ */
+export type ReopenResult =
+  | {
+      ok: true;
+      destination: "results";
+      jobId: string;
+      jobDir: string;
+      result: ResultJson;
+      files: ResultFileMeta[];
+    }
+  | {
+      ok: true;
+      destination: "progress";
+      jobId: string;
+      jobDir: string;
+      events: NdjsonEvent[];
+      terminalStatus: "cancelled" | "failed";
+    }
+  | { ok: false; error: string };

@@ -85,7 +85,10 @@ function buildFileList(parsed: ResultJson): string[] {
     .filter((k) => k.startsWith("misclass_"))
     .sort();
   for (const key of misclassKeys) {
-    names.push(filesMap[key]);
+    const misclassFile = filesMap[key];
+    if (misclassFile !== undefined) {
+      names.push(misclassFile);
+    }
   }
 
   // 4. calibration_plot.pdf.

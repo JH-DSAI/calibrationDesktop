@@ -237,7 +237,10 @@ async function createJob(
 
     // T-04-03-03 — per-file 50 MB cap (defense-in-depth; D-14 copies each file).
     for (const key of keys) {
-      const sourcePath = (csvSourcePaths as Record<string, string>)[key];
+      const sourcePath: string | undefined = (csvSourcePaths as Record<string, string>)[key];
+      if (sourcePath === undefined) {
+        throw new Error(`CSV path for ${key} is missing`);
+      }
       try {
         const st = await fs.stat(sourcePath);
         if (!st.isFile()) {
@@ -249,7 +252,8 @@ async function createJob(
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         // Surface basename only (JOB-07); key is safe (algorithm name).
-        throw new Error(`CSV file not found or not readable: ${path.basename((csvSourcePaths as Record<string, string>)[key])} (${msg})`);
+        const base = sourcePath ? path.basename(sourcePath) : key;
+        throw new Error(`CSV file not found or not readable: ${base} (${msg})`);
       }
     }
 
