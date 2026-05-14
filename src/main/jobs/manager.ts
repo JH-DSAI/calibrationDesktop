@@ -229,31 +229,11 @@ async function createJob(
     // ENSEMBLE mode (Phase 4 — D-14 multi-CSV copy)
     // -----------------------------------------------------------------------
 
-    // T-04-03-01 — validate record shape (keys must be algorithm allowlist;
-    // values must be non-empty absolute strings). validateCsvSources() already
-    // did the structural check; here we re-confirm it's a plain object with
-    // at least one key. JOB-07: no csv_path values in any log.
-    if (csvSourcePaths === null || typeof csvSourcePaths !== "object") {
-      throw new Error("CSV source paths are required and must be a map of algorithm -> absolute path.");
-    }
-
+    // createJob requires pre-validated csvSourcePaths (the IPC handler calls
+    // validateCsvSources() before reaching here — T-04-03-01 is already done).
+    // We trust the shape is a non-empty Record<Algorithm, string> at this point.
+    // The only remaining preflight unique to createJob is the per-file 50 MB cap.
     const keys = Object.keys(csvSourcePaths);
-    if (keys.length === 0) {
-      throw new Error("CSV source paths are required and must be a map of algorithm -> absolute path.");
-    }
-
-    for (const key of keys) {
-      if (!VALID_ALGO_KEYS.has(key)) {
-        throw new Error("Unknown algorithm key in csvSourcePaths.");
-      }
-      const sourcePath = (csvSourcePaths as Record<string, string>)[key];
-      if (validateCsvSourcePath(sourcePath) === null) {
-        mainLogger.warn("job-start-rejected", {
-          reason: `csvSourcePaths[${key}] must be a non-empty absolute path string`,
-        });
-        throw new Error("CSV source path is required and must be an absolute path.");
-      }
-    }
 
     // T-04-03-03 — per-file 50 MB cap (defense-in-depth; D-14 copies each file).
     for (const key of keys) {
