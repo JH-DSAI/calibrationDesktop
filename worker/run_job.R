@@ -124,15 +124,16 @@ tryCatch({
   # -----------------------------------------------------------------------
   # Phase 4 (D-12, D-15): single-vs-ensemble dispatcher.
   #
-  # Detection (matching 04-01's normalized shape contract):
-  #   SINGLE mode iff job$params$algorithm is a length-1 character AND
-  #                   job$input$csv_path is a character (string, not list).
-  #   ENSEMBLE mode: job$params$algorithm is a length-2-or-3 character vector
+  # Detection from the NORMALIZED job shape (validate_job guarantees the shape):
+  #   SINGLE mode iff job$params$algorithm is a length-1 character scalar
+  #                   AND job$input$csv_path is NOT a list (it is a character string).
+  #   ENSEMBLE mode: job$params$algorithm has length >= 2
   #                  AND job$input$csv_path is a named list.
+  #
+  # We derive mode from the normalized output rather than re-implementing the raw
+  # JSON detection; validate_job has already verified the shape is consistent.
   # -----------------------------------------------------------------------
-  single_mode <- is.character(job$params$algorithm) &&
-                 length(job$params$algorithm) == 1L &&
-                 is.character(job$input$csv_path)
+  single_mode <- is.character(job$params$algorithm) && !is.list(job$input$csv_path)
 
   if (single_mode) {
 
