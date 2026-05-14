@@ -113,16 +113,22 @@ export function HistoryView(): JSX.Element {
   }, [historyEntries, historyFilter]);
 
   // Sort handler: toggle direction if same column; switch to asc if new column.
-  function handleSort(column: SortColumn) {
-    setHistorySort(
-      column === historySort.column
-        ? {
-            column,
-            direction: historySort.direction === "asc" ? "desc" : "asc",
-          }
-        : { column, direction: "asc" },
-    );
-  }
+  // Wrapped in useCallback so that wrapping HistoryTable in React.memo in the
+  // future does not immediately defeat memoization (WR-05 fix; consistent with
+  // all other action handlers in this component).
+  const handleSort = useCallback(
+    (column: SortColumn) => {
+      setHistorySort(
+        column === historySort.column
+          ? {
+              column,
+              direction: historySort.direction === "asc" ? "desc" : "asc",
+            }
+          : { column, direction: "asc" },
+      );
+    },
+    [historySort, setHistorySort],
+  );
 
   // -- Reopen action (D-10 LOCKED four-branch flow)
   const handleReopen = useCallback(
