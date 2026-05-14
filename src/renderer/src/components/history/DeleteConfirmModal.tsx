@@ -28,11 +28,15 @@ import { FROZEN_STRINGS } from "@shared/frozen-strings";
 // Split the frozen string into Dialog.Title (first sentence) and
 // Dialog.Description (second sentence). The registry value is the
 // canonical source of truth for this wording (D-15).
+// The two sentences are separated by "? " (question mark-space), so we
+// split on that boundary and restore the "?" on the heading half.
 const [DELETE_HEADING, DELETE_BODY] = (() => {
-  const parts = FROZEN_STRINGS.history_delete_confirm.split(". ", 2);
-  // Restore the period stripped by split when it is not the final segment.
+  const parts = FROZEN_STRINGS.history_delete_confirm.split("? ", 2);
+  // Restore the "?" stripped by split (split on "? " removes the "?" from segment 0).
   return [
-    parts[0] !== undefined && parts[1] !== undefined ? parts[0] + "." : (parts[0] ?? ""),
+    parts[0] !== undefined && parts[1] !== undefined
+      ? parts[0] + "?"
+      : (parts[0] ?? ""),
     parts[1] ?? "",
   ] as [string, string];
 })();
