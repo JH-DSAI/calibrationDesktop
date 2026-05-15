@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import { mainLogger } from "./logging";
 import { IPC } from "../shared/ipc-channels";
 import { resolveRscriptPath } from "./jobs/rscript";
+import { packagedJavaHomePath } from "./jobs/spawn";
 import { registerJobIpc } from "./jobs/manager";
 import { registerHistoryIpc } from "./jobs/history";
 import { jobDir as resolveJobDir, jobsRoot } from "./jobs/paths";
@@ -449,7 +450,7 @@ app.whenReady().then(() => {
       electronVersion: process.versions.electron ?? null,
       rscriptPath,
       rVersion,
-      javaHome: process.env.JAVA_HOME ?? null,
+      javaHome: packagedJavaHomePath() ?? process.env.JAVA_HOME ?? null,
       vacalibrationVersion,
       stanModels: [statRds(seqcalib), statRds(seqcalibMmat)],
     };

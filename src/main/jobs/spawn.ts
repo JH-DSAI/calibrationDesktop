@@ -79,6 +79,46 @@ function resolveWorkerScript(): string {
 }
 
 /**
+ * Single-source-of-truth path segment for the bundled Microsoft OpenJDK 17
+ * LTS JRE, relative to `process.resourcesPath`.
+ *
+ * Both `buildWorkerEnv()` (worker spawn env) and `packagedJavaHomePath()`
+ * (diagnostics IPC handler) derive from this constant so any future layout
+ * change (e.g., a major JDK bump) updates exactly one string. The literal
+ * must NOT appear elsewhere in this file or in src/main/index.ts.
+ */
+const BUNDLED_JRE_REL = path.join("runtime", "jdk-17-jre");
+
+/**
+ * Returns the absolute path to the bundled JRE when:
+ *   (a) the app is in packaged mode (`app.isPackaged === true`), AND
+ *   (b) the JRE directory exists on disk (existence check via `fs.existsSync`).
+ *
+ * Returns `null` in all other cases:
+ *   - Dev mode (`!app.isPackaged`): callers fall back to `process.env.JAVA_HOME`
+ *     — the macOS dev workflow (user-set JAVA_HOME via shell rc) keeps working.
+ *   - Packaged mode but bundled JRE directory missing: returns `null` rather
+ *     than throwing. This matches the diagnostics handler's existing best-effort
+ *     treatment of `rscriptPath` / `rVersion` / `vacalibrationVersion`
+ *     (try/catch → null at src/main/index.ts:384-404). A genuinely missing JRE
+ *     surfaces at calibration time as an rJava load failure — that is the
+ *     correct error boundary.
+ *
+ * Used by the `shell:get-diagnostics` IPC handler in `src/main/index.ts` to
+ * report the bundled JRE path the worker spawn env actually injects, so the
+ * About/Diagnostics pane shows the correct value in packaged mode instead of
+ * silently reading the (typically empty) main-process `process.env.JAVA_HOME`.
+ *
+ * The path literal is kept in sync with `buildWorkerEnv()` via the shared
+ * `BUNDLED_JRE_REL` module constant above.
+ */
+export function packagedJavaHomePath(): string | null {
+  if (!app.isPackaged) return null;
+  const p = path.join(process.resourcesPath, BUNDLED_JRE_REL);
+  return fs.existsSync(p) ? p : null;
+}
+
+/**
  * Compose the env block for the worker subprocess.
  *
  * Phase 3 plan 03-02 (D-07, D-12):
@@ -101,11 +141,7 @@ function buildWorkerEnv(): NodeJS.ProcessEnv {
   if (!app.isPackaged) {
     return { ...process.env };
   }
-  const bundledJre = path.join(
-    process.resourcesPath,
-    "runtime",
-    "jdk-17-jre",
-  );
+  const bundledJre = path.join(process.resourcesPath, BUNDLED_JRE_REL);
   const bundledLib = path.join(process.resourcesPath, "r", "library");
   const bundledRBin = path.join(process.resourcesPath, "r", "bin", "x64");
   // Defense-in-depth PATH prefix for any future nested Rscript invocations
