@@ -2,15 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_plan
+status: Awaiting next milestone
 stopped_at: Phase 4 UI-SPEC approved
-last_updated: "2026-05-14T16:16:34.375Z"
+last_updated: "2026-05-15T17:31:19.422Z"
+last_activity: 2026-05-15 — Milestone v1.0 completed and archived
 progress:
   total_phases: 6
   completed_phases: 5
-  total_plans: 27
-  completed_plans: 21
-  percent: 83
+  total_plans: 31
+  completed_plans: 31
+  percent: 100
 ---
 
 # Project State
@@ -160,3 +161,14 @@ Phase 3 clean-VM smoke signed off on calib-cleanvm 2026-05-14 against rc5 (commi
 
 ---
 *Last updated: 2026-05-12 after 03-07 completion (Phase 3 Wave 3 complete: all 7 plans executed; human-verify gates remain OPEN — manual build via scripts/build-installer.sh + manual smoke via scripts/smoke/phase-03-clean-vm.md).*
+
+## Current Position
+
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-05-15 — Milestone v1.0 completed and archived
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone
