@@ -11,6 +11,13 @@
 //   - shell utility handlers: openPath / showOpenDialog / showSaveDialog /
 //     exportZip / copyFile (B-3 backfill + 02-06 hand-off).
 //
+// Phase 3 rc6 #22 (quick plan 260515-kju) adds:
+//   - probeStanModelsInternal() extracted from the ipcMain.handle wrapper so
+//     src/main/splash.ts can call it directly without an IPC round-trip.
+//   - createWindow() now returns BrowserWindow (caller owns show()).
+//   - whenReady() is async: in packaged mode shows the splash + runs probes
+//     before showing the main shell; dev mode is byte-identical to Phase 2.
+//
 // JOB-07: no log call below may include CSV row content or the user's
 // chosen csv_path. // JOB-07 redaction contract — see src/main/logging.ts.
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
@@ -26,6 +33,9 @@ import { registerJobIpc } from "./jobs/manager";
 import { registerHistoryIpc } from "./jobs/history";
 import { jobDir as resolveJobDir, jobsRoot } from "./jobs/paths";
 import { zipJobDir } from "./jobs/export";
+import { createSplashWindow, runStartupProbes, createFatalErrorWindow } from "./splash";
+import { probeStanModelsInternal } from "./probes";
+export { probeStanModelsInternal } from "./probes";
 
 /**
  * WR-01 / WR-02 — Path allowlist guard. Renderer-supplied paths for the
@@ -79,14 +89,6 @@ function resolveSampleCsvPath(algorithm: SampleAlgorithm): string {
   );
 }
 
-/** Resolve the absolute path to the build/probe-stan.R helper script. */
-function resolveProbeStanScriptPath(): string {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, "build", "probe-stan.R");
-  }
-  return path.resolve(__dirname, "..", "..", "build", "probe-stan.R");
-}
-
 /** Resolve the absolute paths to the two bundled Stan .rds files. */
 function resolveStanRdsPaths(): { seqcalib: string; seqcalibMmat: string } {
   const base = app.isPackaged
@@ -136,7 +138,14 @@ function readBuildInfo(): { commit?: string; buildTimestamp?: string } | null {
 
 let mainWindow: BrowserWindow | null = null;
 
-function createWindow(): void {
+// ---------------------------------------------------------------------------
+// Phase 3 rc6 #22 — probeStanModelsInternal is now in src/main/probes.ts.
+// It is imported above and re-exported via `export { probeStanModelsInternal }`
+// for any callers that imported it from index.ts. The ipcMain.handle wrapper
+// below is a one-liner calling it. See probes.ts for the full implementation.
+// ---------------------------------------------------------------------------
+
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     title: "VA-Calibration Desktop",
     width: 1024,
@@ -161,10 +170,12 @@ function createWindow(): void {
 
   mainWindow = win;
 
-  win.once("ready-to-show", () => {
-    win.show();
-  });
-
+  // Note: win.once("ready-to-show") registration is intentionally NOT here.
+  // Phase 3 rc6 #22: createWindow() now returns the BrowserWindow so the
+  // caller (whenReady in packaged mode) can await ready-to-show AFTER probes
+  // pass and call win.show() itself. Dev mode registers ready-to-show inline
+  // in the whenReady block (see below). The win.on("closed") registration
+  // stays here because it is lifecycle management, not show-gate logic.
   win.on("closed", () => {
     if (mainWindow === win) {
       mainWindow = null;
@@ -184,9 +195,11 @@ function createWindow(): void {
     id: win.id,
     size: [1024, 768],
   });
+
+  return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Lifecycle log: app version + platform are static — no user-CSV data (JOB-07 safe).
   mainLogger.info("app-ready", {
     version: app.getVersion(),
@@ -277,77 +290,12 @@ app.whenReady().then(() => {
   // the two bundled pre-compiled Stan .rds files load with readRDS() via the
   // build/probe-stan.R helper. On failure the renderer surfaces the frozen
   // DESIGN.md §5 wording (verbatim from worker/pipeline/cli.R line 21).
-  ipcMain.handle(IPC.shellProbeStanModels, () => {
-    const { seqcalib, seqcalibMmat } = resolveStanRdsPaths();
-    const seqcalibExists = fsSync.existsSync(seqcalib);
-    const seqcalibMmatExists = fsSync.existsSync(seqcalibMmat);
-
-    // Dev fallback (T-03-01-07): when both files are missing AND we're not
-    // in a packaged build, treat this as dev-skipped so `npm run dev` on
-    // Mac without bundled .rds still renders the shell. Plan 05 ships the
-    // files; until then the App.tsx Stan probe is a no-op in dev.
-    if (!seqcalibExists && !seqcalibMmatExists && !app.isPackaged) {
-      mainLogger.info("stan-probe-dev-skipped");
-      return { ok: true as const, dev_skipped: true as const };
-    }
-
-    // Packaged mode (or dev with at least one .rds present): we MUST verify
-    // by spawning Rscript with the probe-stan.R helper. Any failure surfaces
-    // the verbatim DESIGN.md §5 stan_load_failure message.
-    let rscriptPath: string;
-    try {
-      rscriptPath = resolveRscriptPath();
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e);
-      mainLogger.warn("stan-probe-rscript-unavailable", { message }); // JOB-07
-      return {
-        ok: false as const,
-        error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
-      };
-    }
-
-    const probeScript = resolveProbeStanScriptPath();
-    if (!fsSync.existsSync(probeScript)) {
-      mainLogger.warn("stan-probe-script-missing"); // JOB-07
-      return {
-        ok: false as const,
-        error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
-      };
-    }
-
-    // T-03-01-03: spawnSync with a 30 s timeout — protects against an R
-    // process that hangs deserialising a corrupt .rds. Original budget was
-    // 15s, but rc4 clean-VM smoke (calib-cleanvm, 8 GB Win10 19045) showed
-    // cold-start Rscript + readRDS of the two ~1.5 MB Stan .rds files
-    // reliably takes ~10s standalone and ~16s during Electron app startup
-    // when the renderer is concurrently initializing. 30s leaves headroom
-    // for slower hardware (e.g. spinning disks) while still catching
-    // legitimate hangs from corrupt .rds files (which loop forever, not
-    // for 30s).
-    const result = spawnSync(
-      rscriptPath,
-      [probeScript, seqcalib, seqcalibMmat],
-      { encoding: "utf8", timeout: 30000 },
-    );
-
-    if (result.status === 0 && (result.stdout ?? "").includes("OK")) {
-      mainLogger.info("stan-probe-ok");
-      return { ok: true as const };
-    }
-
-    // JOB-07: log only a truncated stderr tail (first 256 chars) — never
-    // the full subprocess output. Stan .rds binaries are not user-CSV data,
-    // but defense-in-depth keeps the log surface tight.
-    const stderrTail = String(result.stderr ?? "").slice(0, 256); // JOB-07
-    mainLogger.warn("stan-probe-failed", {
-      exitCode: result.status,
-      stderrTail, // JOB-07 — stripped to 256 chars
-    });
-    return {
-      ok: false as const,
-      error: "The bundled calibration model failed to load. Please reinstall or run diagnostics.",
-    };
-  });
+  //
+  // Phase 3 rc6 #22: the handler logic has been extracted into
+  // probeStanModelsInternal() (defined above) so src/main/splash.ts can
+  // call it directly without an IPC round-trip. The IPC surface is preserved
+  // for About/Diagnostics and any future re-probe callers.
+  ipcMain.handle(IPC.shellProbeStanModels, () => probeStanModelsInternal());
 
   // shell:get-diagnostics (Phase 3 plan 03-01) — returns the diagnostics
   // payload the About dialog renders. Reads build/build-info.json as the
@@ -558,11 +506,46 @@ app.whenReady().then(() => {
   // history:delete / history:openFolder).
   registerHistoryIpc();
 
-  createWindow();
+  // Phase 3 rc6 #22: wire the splash gate in packaged mode. Dev mode bypasses
+  // the splash entirely — `npm run dev` shows the shell immediately as today
+  // (byte-identical dev workflow; Mac has no bundled R/JRE/.rds to probe).
+  if (app.isPackaged) {
+    const splash = createSplashWindow();
+    const probeResult = await runStartupProbes();
+    if (!probeResult.ok) {
+      splash.close();
+      createFatalErrorWindow({
+        title: probeResult.title,
+        message: probeResult.message,
+        instructions: probeResult.instructions,
+      });
+      return;
+    }
+    // Probes passed — render the main shell.
+    const mainWin = createWindow();
+    await new Promise<void>((resolve) => {
+      if (!mainWin.isDestroyed() && !mainWin.webContents.isLoadingMainFrame()) {
+        resolve();
+      } else {
+        mainWin.once("ready-to-show", () => resolve());
+      }
+    });
+    splash.close();
+    mainWin.show();
+  } else {
+    // Dev mode: bypass splash + probes. createWindow + show — today's behavior.
+    const mainWin = createWindow();
+    mainWin.once("ready-to-show", () => mainWin.show());
+  }
 
+  // Defense-in-depth for macOS dock-click (this app is Windows-only per
+  // CLAUDE.md D-01, but the activate path is reachable on dev Mac via
+  // `npm run dev`). After rc6 #22, createWindow() returns the window and
+  // the caller must call show() explicitly.
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      const w = createWindow();
+      w.once("ready-to-show", () => w.show());
     }
   });
 }).catch((e: unknown) => {

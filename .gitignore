@@ -10,6 +10,7 @@ build/*
 !build/probe-stan.R
 !build/.gitkeep
 !build/icon.ico
+!build/splash.html
 out/
 tests/main/_build/
 tests/renderer/_build/

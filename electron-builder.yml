@@ -64,6 +64,7 @@ extraResources:
     filter:
       - "**/*.R"
       - "build-info.json"
+      - "splash.html"
   - from: resources/THIRD_PARTY_LICENSES.md
     to: THIRD_PARTY_LICENSES.md
 
