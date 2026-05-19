@@ -400,57 +400,22 @@ echo ""
 #
 # VACAL_COMMIT_SHA + VACAL_BUILD_TIMESTAMP env vars are a defense-in-depth
 # fallback only — Plan 01's handler reads env first, JSON second.
+#
+# rc6 (2026-05-19): switched from Start-Process -Hidden + polling to synchronous
+# ssh-run.sh execution because Windows OpenSSH (post-Windows-Update on calib-win01)
+# kills hidden child processes when the SSH session closes — eb.log was 0 bytes
+# after 30 min. Synchronous over single SSH session succeeds in ~6 min for v24.13.3.
 
 echo "### STEP 10 — VM: electron-builder --win nsis (NSIS installer compose)"
-# `npx electron-builder` writes the .exe + blockmap, then often fails to exit
-# cleanly (something keeps stdout open under PowerShell-over-ssh). The naive
-# ssh-run.sh then blocks forever. Workaround: launch electron-builder as a
-# detached background process on the VM, then poll dist/ for the .exe AND
-# its .blockmap (electron-builder writes the blockmap LAST), declare success
-# when both are stable for 20 s, and forcibly kill the node tree.
-EXE_NAME="VA-Calibration-Desktop-Setup-0.1.0.exe"
-# Ensure dist/ exists on the VM before electron-builder runs. The cmd.exe
-# redirect below writes eb.log to ${VM_REPO_PS}/dist/, but dist/ is in the
-# rsync/tar push exclusion list AND the rc4 Step 2a hardening (cmd rmdir
-# /s /q) wipes the whole calibrationDesktop/ tree on the VM. So after a
-# clean rebuild, dist/ does not exist when this Start-Process runs. cmd.exe
-# tries to open the redirect target, fails (parent dir missing), and exits
-# before npx can even invoke electron-builder. The polling loop then spins
-# for 30 min waiting for an .exe that will never appear. Fix: explicitly
-# mkdir dist before the Start-Process.
+# Ensure dist/ exists on the VM before electron-builder runs. Step 2a's
+# `rmdir /s /q` wipes the entire calibrationDesktop/ tree on every clean rebuild,
+# so dist/ will not exist. electron-builder writes the .exe, .blockmap, and
+# builder-effective-config.yaml into dist/ — if the directory is absent the run
+# fails immediately with a path error.
 bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
   "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${VM_REPO_PS}/dist' | Out-Null\""
-bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"\$env:VACAL_COMMIT_SHA='${COMMIT_SHA}'; \$env:VACAL_BUILD_TIMESTAMP='${BUILD_TIMESTAMP}'; Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','cd /d ${VM_REPO_PS} && npx electron-builder --win nsis --config electron-builder.yml > ${VM_REPO_PS}\\dist\\eb.log 2>&1' -WindowStyle Hidden\""
-echo "    Launched electron-builder in background; polling for ${EXE_NAME}..."
-
-# Poll loop: exit when blockmap exists AND .exe size is stable across two checks.
-EB_DEADLINE=$(($(date +%s) + 1800))   # 30 min hard ceiling
-LAST_SIZE=0
-STABLE_HITS=0
-while [ $(date +%s) -lt $EB_DEADLINE ]; do
-  sleep 20
-  EB_PROBE=$(bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"\$f = Get-Item '${VM_REPO_PS}/dist/${EXE_NAME}' -EA SilentlyContinue; \$b = Get-Item '${VM_REPO_PS}/dist/${EXE_NAME}.blockmap' -EA SilentlyContinue; if (\$f -and \$b) { Write-Output ('SIZE=' + \$f.Length) } else { Write-Output 'WAITING' }\"" 2>&1 | tr -d '\r')
-  case "$EB_PROBE" in
-    SIZE=*)
-      CUR_SIZE=${EB_PROBE#SIZE=}
-      if [ "$CUR_SIZE" -gt 0 ] && [ "$CUR_SIZE" = "$LAST_SIZE" ]; then
-        STABLE_HITS=$((STABLE_HITS + 1))
-        if [ "$STABLE_HITS" -ge 2 ]; then
-          echo "    .exe stable at ${CUR_SIZE} bytes; killing residual node processes..."
-          bash "$PROJECT_ROOT/scripts/ssh-run.sh" "powershell -NoProfile -Command \"Get-Process node -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue\"" >/dev/null 2>&1 || true
-          break
-        fi
-      else
-        STABLE_HITS=0
-      fi
-      LAST_SIZE="$CUR_SIZE"
-      echo "    [$(date +%H:%M:%S)] .exe size = ${CUR_SIZE} bytes"
-      ;;
-    WAITING)
-      echo "    [$(date +%H:%M:%S)] electron-builder still composing..."
-      ;;
-  esac
-done
+bash "$PROJECT_ROOT/scripts/ssh-run.sh" \
+  "powershell -NoProfile -Command \"cd ${VM_REPO_PS}; \$env:VACAL_COMMIT_SHA='${COMMIT_SHA}'; \$env:VACAL_BUILD_TIMESTAMP='${BUILD_TIMESTAMP}'; npx electron-builder --win nsis --config electron-builder.yml 2>&1 | Tee-Object -FilePath dist/eb.log\""
 echo ""
 
 # -----------------------------------------------------------------------------
