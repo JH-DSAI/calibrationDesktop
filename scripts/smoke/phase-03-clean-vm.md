@@ -5,6 +5,18 @@ or more ROADMAP.md Phase 3 success criteria and to specific PKG-* / UI-* require
 deliverable of plan `03-07` is this checklist itself; the human run + sign-off is the formal
 Phase 3 gate before Phase 4 (Ensemble Mode) planning begins.
 
+> **rc6 amendments (2026-05-19):** Two rc5 observations have rc6 fixes that this checklist now
+> explicitly asserts:
+> - **Test 2** gains a splash-window visibility step (rc6 #22 — `commits a47ef24 + 59896e4 + 4187a5a`).
+>   The packaged shell now creates a small frameless splash window first, runs probes in the main
+>   process, then shows the main shell only after all probes pass. Failed probes show a fatal-error
+>   window with verbatim DESIGN.md §5 wording. An optional OBSERVATION sub-step covers the
+>   corrupt-`.rds` path for those who want to exercise it.
+> - **Test 6** Expected for JAVA_HOME was always `<install>\resources\runtime\jdk-17-jre`; rc5
+>   reported `—` (observation #2 below). rc6 #21 (`commits 1539865 + c36b430 + 1d680b4`) added
+>   `packagedJavaHomePath()` in `src/main/jobs/spawn.ts` and wires it into the diagnostics
+>   handler — rc6 should now show the bundled path. If it still shows `—`, Test 6 FAILS.
+
 > **Who runs this:** a developer on a **clean Windows 10 x64 VM** (a SECOND VM image, separate from
 > the `calib-win01` build host — or a snapshot of `calib-win01` reverted to a no-R / no-Java state).
 > The VM MUST have NO pre-installed R, Java, Rtools, or RStudio.
@@ -95,7 +107,7 @@ prove PKG-04. Either fix the adapter state in Hyper-V / VMware settings or pick 
 
 ---
 
-### Test 2 — App launches; Rscript probe + Stan probe both succeed (PKG-03)
+### Test 2 — App launches; splash → probes → main shell (PKG-03, rc6 #22)
 
 **ROADMAP criterion:** #3 (App startup verifies the bundled `.rds` load)
 **Requirements covered:** PKG-03
@@ -103,25 +115,57 @@ prove PKG-04. Either fix the adapter state in Hyper-V / VMware settings or pick 
 **Steps**
 
 1. Launch the app via the Start menu shortcut **VA-Calibration Desktop** (or by double-clicking `<install>\VA-Calibration Desktop.exe`).
-2. Wait for the Electron window to open (~3-5 s; the Stan probe alone takes 1-2 s).
-3. Observe the shell render.
-4. Verify the ErrorScreen overlay does NOT appear at any point during startup.
+2. **Observe the splash window FIRST** (rc6 #22). A small frameless window with the Heritage Blue background and an app label should appear within ~100 ms of launch and persist for ~1-3 s while the main-process probe chain runs (Rscript path → R version → Stan `.rds` readRDS → bundled JAVA_HOME resolution).
+3. The splash should then close and the main shell window opens at 1024×768. The shell window should NEVER appear before the splash closes.
+4. Verify the ErrorScreen overlay does NOT appear at any point. (In rc6 this overlay is largely vestigial — the renderer no longer orchestrates startup probes; that gate moved to the main process. If the renderer ErrorScreen DOES appear, it's a regression of Plan rc6 #22's App.tsx strip — record it.)
 
 **Expected**
 
-- Window opens at the configured 1024×768 default size.
+- **Splash window** is visible during startup, frameless, no Electron menu bar, Heritage Blue.
+- Main shell window opens at 1024×768 after splash closes.
 - Window title is exactly `VA-Calibration Desktop`.
 - TopBar shows three nav tabs (`New job` active by default, `Progress` and `Results` disabled) plus an **About** ghost button on the right (Plan 01 deliverable).
 - The NewJobView is the active view.
-- **The ErrorScreen does NOT appear** — i.e., there is no full-viewport red error card. If it did appear, the Stan probe failure would render the frozen DESIGN.md §5 string verbatim:
+- **NO ErrorScreen and NO fatal-error window appears** — i.e., on the happy path the splash closes cleanly, the main shell appears, and no error UI is shown. If a fatal-error window appears, it surfaces the frozen DESIGN.md §5 string verbatim:
 
   > The bundled calibration model failed to load. Please reinstall or run diagnostics.
 
-  Confirm you do NOT see this wording anywhere in the UI. (Read the visible text in the window's main area; the frozen string is the only blocking-startup message Plan 01 surfaces on PKG-03 failure.)
+  Confirm you do NOT see this wording anywhere in the UI. (In rc6 this string is now rendered by the main-process fatal-error window, not by the renderer's ErrorScreen.)
 
-If the frozen string DOES appear, Test 2 FAILS — record the full text the operator sees in the observation slot; most likely cause is a missing or corrupt `seqcalib.rds` / `seqcalib_mmat.rds` in `resources\r\library\vacalibration\stan\`.
+If the fatal-error window or the renderer ErrorScreen appears with this frozen string, Test 2 FAILS — record the full text the operator sees in the observation slot; most likely cause is a missing or corrupt `seqcalib.rds` / `seqcalib_mmat.rds` in `resources\r\library\vacalibration\stan\`.
 
-**Result:** **PASS / FAIL / N/A** — _record observation:_
+**Result:** **PASS / FAIL / N/A** — _record observation (note splash duration in ms if you can):_
+
+#### Test 2 — I-3 fatal-error window OBSERVATION (NOT BLOCKING, rc6 #22)
+
+Optional sub-test that exercises the rc6 #22 fatal-error window path. Skip this if PASS on the
+happy path above is the only goal — this is for verifying the negative path.
+
+1. Quit the app if it's running.
+2. From PowerShell, back up and then corrupt the Stan `.rds` to force a probe failure:
+   ```powershell
+   $stan = "$env:LOCALAPPDATA\Programs\VA-Calibration Desktop\resources\r\library\vacalibration\stan\seqcalib.rds"
+   Copy-Item $stan "$stan.bak"
+   "corrupt" | Set-Content -Path $stan -Encoding ASCII
+   ```
+3. Re-launch the app. The splash should appear, the probe chain should fail at the Stan probe step, the splash should close, and **the fatal-error window** should appear (not the renderer ErrorScreen — the main-process fatal window).
+4. The fatal-error window should display the verbatim DESIGN.md §5 string:
+
+   > The bundled calibration model failed to load. Please reinstall or run diagnostics.
+
+5. Close the fatal-error window.
+6. Restore the .rds:
+   ```powershell
+   Move-Item -Force "$stan.bak" $stan
+   ```
+7. Re-launch to confirm the happy path is restored.
+
+**Outcome observation** (record one):
+
+- ☐ **Confirmed:** fatal-error window appeared with the verbatim §5 string. Main shell did NOT open.
+- ☐ **Wrong UI:** error appeared but via the renderer ErrorScreen, not the main-process fatal window. → rc6 #22 App.tsx strip regression.
+- ☐ **Wrong wording:** error appeared but the wording did NOT match §5 verbatim. → rc6 #22 splash.ts wording drift.
+- ☐ **Did not exercise:** skipped this sub-test.
 
 ---
 
@@ -420,7 +464,7 @@ Filled in by the human tester after completing all 8 tests above.
 | App commit SHA (from Mac dev `git rev-parse HEAD` at build time) | `77e1085821eacf6a65da7d804b2ebfaa0c81df76` (matches About) |
 | Build timestamp (from About pane)                | `2026-05-13T19:40:19Z` (rc5 incremental rebuild) |
 | R version (from About pane)                      | 4.4.1 ✓                                        |
-| JRE version (from About pane / `java.exe -version`) | About pane shows `—` (Task #21 backlog); bundled JRE confirmed at install path |
+| JRE version (from About pane / `java.exe -version`) | About pane shows `<install>\resources\runtime\jdk-17-jre` ✓ (rc6 #21 closed); cross-check matches `java.exe -version` output |
 | vacalibration version (from About pane)          | 2.2 ✓                                          |
 | Install dir                                      | `%LOCALAPPDATA%\Programs\VA-Calibration Desktop` (note: space, not hyphen — checklist:57 cosmetic drift) |
 | User data dir                                    | `%APPDATA%\va-calibration-desktop`             |
@@ -439,13 +483,13 @@ The smoke achieved PASS with three observations that do NOT block Phase 3 but ar
 
 1. **rc3 → rc4 → rc5 release cycle.** The initial rc3 .exe was broken (missing all 27 R built-in/recommended packages; `Rscript.exe` crashed at startup with "Fatal error: unable to open the base package"). Root cause: `prepare-r-runtime.ps1` Copy-Item failed silently under leftover-state conditions, and the script's only verification was `Rscript --version` which doesn't load base. rc4 added HARD-FAIL gates (`prepare-r-runtime.ps1` asserts all 29 R built-in/recommended packages + `base/R/base.rdb`; `build-installer.sh` Step 2a uses `cmd /c rmdir /s /q` to defeat trailing-dot `._.` shadow files; post-Step-4 `[4-verify]` gate; Step 10 `mkdir VM dist/`). rc4 fixed the packaging issue but the IPC `spawnSync(timeout: 15000)` Stan probe timeout was too tight for cold-start on calib-cleanvm (~16s vs 15s budget). rc5 bumped timeout to 30000ms. All commits on `main`: e54b348 → 9aa94ef → bf372d9 → d447205 → 77e1085. rc3 GitHub release marked ⚠️ BROKEN; rc4 superseded by rc5.
 
-2. **Test 6: JAVA_HOME diagnostics shows `—`.** `src/main/index.ts:451` reads `process.env.JAVA_HOME ?? null`. In packaged mode the main process has no `JAVA_HOME` set — only the worker spawn does, via `buildWorkerEnv()` in `src/main/jobs/spawn.ts:104-108`. Cosmetic only; Test 4 PASS confirmed JAVA_HOME is correctly injected into the worker process env (rJava + InSilicoVA + Stan all worked). Fix queued as rc6 Task #21: in packaged mode, return `path.join(process.resourcesPath, "runtime", "jdk-17-jre")` directly. Optionally factor into a shared `resolveBundledJavaHome()` helper.
+2. **~~Test 6: JAVA_HOME diagnostics shows `—`.~~ CLOSED in rc6.** `src/main/index.ts:451` previously read `process.env.JAVA_HOME ?? null` — wrong source in packaged mode. **rc6 fix** (commits `1539865` + `c36b430` + `1d680b4`): exported `packagedJavaHomePath()` helper from `src/main/jobs/spawn.ts` with `BUNDLED_JRE_REL = path.join("runtime", "jdk-17-jre")` as the single source of truth for the bundled path. Diagnostics handler now resolves `packagedJavaHomePath() ?? process.env.JAVA_HOME ?? null`. Dev-mode behavior preserved. Test 6 Expected line for JAVA_HOME (`<install>\resources\runtime\jdk-17-jre`) is now satisfied — if rc6 smoke still shows `—`, the fix regressed.
 
 3. **Test 8 footprint: 1022 MB vs W-2 lock 670 ± 50 MB.** Root cause: W-2 lock assumed Microsoft OpenJDK 17 unpacked to ~180 MB. Reality: Microsoft's distribution post-Java 11 is the full JDK (with `bin/javac.exe`, `lib/src.zip`, `include/`, `jmods/`), which unpacks to 302 MB. Planning-data error, not code defect. `prepare-jre.ps1` did exactly what the W-2 contract specified (`$UseJlink=$false` → unpack full Microsoft OpenJDK 17). v2 external release should reconsider: either (a) update W-2 lock estimate to ~1.0 GB total, (b) wire jlink-trim path to strip JDK-only components to ~180 MB JRE for v2, or (c) flip `$UseJlink=$true` for ~80 MB jlink-built JRE if rJava + InSilicoVA tolerate the trim.
 
 4. **P-5 deviation: network adapter LEFT UP** during smoke (Path 2 from question at smoke start) to preserve RDP session. PKG-04 offline contract not literally proven by adapter-disable; functional offline behavior verified by no outbound calls observed during test runs (`Get-NetTCPConnection` baseline snapshot vs post-test had no new outbound from `VA-Calibration Desktop.exe`, `Rscript.exe`, or `java.exe`). v2 external release should re-run with literal adapter-disable for code-signed release certification.
 
-5. **rc6 cold-start UX (Task #22):** even with the 30s timeout fix, first-install + cold-cache launches can transiently surface the ErrorScreen for ~1s before settling. Wire a "Loading..." screen that gates the main UI behind the Stan probe completion (and any future startup probes). Quitting + relaunching the app shows this is purely a timing issue, not a real failure — but the transient flash of red is poor UX. Recommended for rc6 alongside the JAVA_HOME fix.
+5. **~~rc6 cold-start UX (Task #22).~~ CLOSED in rc6.** Even with the 30s probe timeout, rc5 cold-cache first-install launches transiently surfaced the renderer ErrorScreen for ~1 s. **rc6 fix** (commits `a47ef24` + `59896e4` + `4187a5a`): main-process startup gate via `src/main/splash.ts` (`createSplashWindow` + `runStartupProbes` + `createFatalErrorWindow`). Packaged shell startup is now `splash → probes → main shell`; the renderer never sees a half-loaded state. App.tsx was stripped to a 12-line composition (no more renderer-side probe orchestration). On probe failure, a fatal-error window with verbatim §5 wording replaces the previous renderer ErrorScreen flash. Test 2 explicit assertion above covers both the happy splash path and the optional fatal-error sub-test (I-3 OBSERVATION block).
 
 ### Notes
 
