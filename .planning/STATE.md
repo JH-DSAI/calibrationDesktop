@@ -167,7 +167,13 @@ Phase 3 clean-VM smoke signed off on calib-cleanvm 2026-05-14 against rc5 (commi
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-05-15 — Milestone v1.0 completed and archived
+Last activity: 2026-12-03 - Completed quick task 261203-egz: quality-review hygiene
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261203-egz | Quality-review hygiene: scrub committed calib-win01 VM password from AUTOMATION.md/DESIGN.md (`sshpass -e`; password must still be rotated in Azure — old value remains in history by decision), add Apache-2.0 LICENSE + README, add `npm test` (typecheck + 10 node tests) and GitHub Actions CI | 2026-12-03 | f2c1336 | [261203-egz-quality-review-hygiene](./quick/261203-egz-quality-review-hygiene/) |
 
 ## Operator Next Steps
 
