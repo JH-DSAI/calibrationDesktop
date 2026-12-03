@@ -1,0 +1,35 @@
+# CI runs typecheck + node unit tests only (npm test).
+# NOT run here (need R 4.4 + vacalibration + rstan); they run on the
+# calib-win01 build VM per AUTOMATION.md:
+#   tests/test_cause_mapping.R
+#   tests/test_cli.R
+#   tests/test_csv_reader.R
+#   tests/test_ensemble_outputs.R
+#   tests/test_job_schema_ensemble.R
+#   tests/test_missing_matrix.R
+#   tests/test_ndjson.R
+#   tests/test_outputs.R
+#   tests/regression/test_regression_csmf.R
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm test

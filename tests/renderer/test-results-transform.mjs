@@ -9,8 +9,8 @@
  * `tests/renderer/test-new-job-schema.mjs` (02-04) and
  * `tests/renderer/test-progress-helpers.mjs` (02-05).
  *
- * Asserts against the real Phase-1 fixture at
- * `tmp/eava-out/result.json` so the cause_order / display-name / CI
+ * Asserts against an inline copy of a Phase-1 EAVA neonate
+ * result.json (no gitignored tmp/ dependency, so CI works) so the cause_order / display-name / CI
  * behavior is exercised on production-shaped data, not toy mocks.
  *
  * Cases:
@@ -19,8 +19,9 @@
  *   - First row's cause is "ipre" (cause_order starts with "ipre"),
  *     uncalibrated is 28.51 (0.2851 * 100), calibrated is 34.82
  *     (0.3482 * 100). label is "Intrapartum" (display name).
- *   - First row's ci tuple matches the calibrated_ci_lower /
- *     calibrated_ci_upper entries for "ipre", both * 100.
+ *   - First row's ciLow/ciHigh match calibrated_ci_lower /
+ *     calibrated_ci_upper for "ipre" (* 100); ci is the Recharts
+ *     offset pair [calibrated - ciLow, ciHigh - calibrated].
  *   - buildMatrixRows(result, "eava") returns 6 headers + 6 rows;
  *     row[0].cells[0] is 0.417 and headers + row labels are display
  *     names ("Malformation", "Pneumonia", ...).
@@ -152,9 +153,141 @@ function runTests() {
     EN_DASH,
   } = mod;
 
-  // Load the real fixture.
-  const fixturePath = path.join(repoRoot, "tmp", "eava-out", "result.json");
-  const result = JSON.parse(readFileSync(fixturePath, "utf8"));
+  // Inline copy of a Phase-1 EAVA neonate result.json (aggregate output only).
+  const FIXTURE = {
+    "n_records": 1190,
+    "algorithm": [
+      "eava"
+    ],
+    "age_group": "neonate",
+    "country": "Mozambique",
+    "ensemble": false,
+    "uncalibrated_csmf": {
+      "congenital_malformation": 0.0468,
+      "pneumonia": 0.1787,
+      "sepsis_meningitis_inf": 0.284,
+      "ipre": 0.2851,
+      "other": 0.0309,
+      "prematurity": 0.1745
+    },
+    "calibrated_csmf": {
+      "congenital_malformation": 0.0233,
+      "pneumonia": 0.059,
+      "sepsis_meningitis_inf": 0.4363,
+      "ipre": 0.3482,
+      "other": 0.0309,
+      "prematurity": 0.1022
+    },
+    "calibrated_ci_lower": {
+      "congenital_malformation": 0.0018,
+      "pneumonia": 0.0024,
+      "sepsis_meningitis_inf": 0.3178,
+      "ipre": 0.2011,
+      "other": 0.0309,
+      "prematurity": 0.0207
+    },
+    "calibrated_ci_upper": {
+      "congenital_malformation": 0.058,
+      "pneumonia": 0.1553,
+      "sepsis_meningitis_inf": 0.5916,
+      "ipre": 0.4723,
+      "other": 0.0309,
+      "prematurity": 0.1782
+    },
+    "per_algorithm": null,
+    "misclassification_matrix": {
+      "eava": {
+        "matrix": [
+          [
+            0.417,
+            0.1835,
+            0.0844,
+            0.1508,
+            0.0385,
+            0.1258
+          ],
+          [
+            0.0357,
+            0.3636,
+            0.2323,
+            0.1991,
+            0.0309,
+            0.1384
+          ],
+          [
+            0.0426,
+            0.3019,
+            0.2361,
+            0.2,
+            0.0222,
+            0.1972
+          ],
+          [
+            0.1252,
+            0.3253,
+            0.1246,
+            0.2628,
+            0.0123,
+            0.1498
+          ],
+          [
+            0.0677,
+            0.221,
+            0.2345,
+            0.1805,
+            0.0919,
+            0.2044
+          ],
+          [
+            0.0271,
+            0.1248,
+            0.0575,
+            0.1671,
+            0.0114,
+            0.6122
+          ]
+        ],
+        "champs_causes": [
+          "congenital_malformation",
+          "pneumonia",
+          "sepsis_meningitis_inf",
+          "ipre",
+          "other",
+          "prematurity"
+        ],
+        "va_causes": [
+          "congenital_malformation",
+          "pneumonia",
+          "sepsis_meningitis_inf",
+          "ipre",
+          "other",
+          "prematurity"
+        ]
+      }
+    },
+    "cause_display_names": {
+      "congenital_malformation": "Malformation",
+      "pneumonia": "Pneumonia",
+      "sepsis_meningitis_inf": "Sepsis",
+      "ipre": "Intrapartum",
+      "other": "Other",
+      "prematurity": "Preterm"
+    },
+    "cause_order": [
+      "ipre",
+      "congenital_malformation",
+      "prematurity",
+      "pneumonia",
+      "sepsis_meningitis_inf",
+      "other"
+    ],
+    "files": {
+      "summary": "calibration_summary.csv",
+      "plot": "calibration_plot.pdf",
+      "misclass_eava": "misclass_matrix.csv"
+    }
+  };
+  const result = FIXTURE;
 
   // -- Case 1: buildCompareRows returns 6 rows.
   const rows = buildCompareRows(result);
@@ -174,8 +307,8 @@ function runTests() {
   assert.equal(rows[0].ciHigh, 47.23);
   assert.ok(Array.isArray(rows[0].ci));
   assert.equal(rows[0].ci.length, 2);
-  assert.equal(rows[0].ci[0], 20.11);
-  assert.equal(rows[0].ci[1], 47.23);
+  assert.ok(Math.abs(rows[0].ci[0] - 14.71) < 1e-9, "ci[0] = calibrated - ciLow");
+  assert.ok(Math.abs(rows[0].ci[1] - 12.41) < 1e-9, "ci[1] = ciHigh - calibrated");
 
   // -- Case 4: cause_order respected. Fixture order:
   //   ["ipre", "congenital_malformation", "prematurity", "pneumonia",
