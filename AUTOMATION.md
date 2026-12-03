@@ -8,7 +8,7 @@ Development is paused. Both VMs are **deallocated** (no compute cost, unreachabl
 |---|---|---|
 | Power | Deallocated | Deallocated |
 | Inbound SSH/RDP | Closed (rules deleted) | Closed (rules deleted) |
-| Password | macOS Keychain, service `calib-win01` (rotated 2026-12-03); copy kept in the owner's password manager | `CLEAN_VM_PASSWORD` in the local gitignored `.env` |
+| Password | macOS Keychain on the owner's Mac only, service `calib-win01` (rotated 2026-12-03). No other copy by choice: if it is lost, reset it (below) | `CLEAN_VM_PASSWORD` in the local gitignored `.env` |
 
 **Forgot the password?** Nothing is lost as long as you can still reach resource group `JH-DSAI-SSEC-RSE-TEST-RG` (subscription `JH-DSAI-SSEC-RSE`) in Azure. Start the VM and reset it, then save the new value:
 
