@@ -1,5 +1,38 @@
 # Windows VM Automation Infrastructure
 
+## 0. Current Status (parked since 2026-12-03)
+
+Development is paused. Both VMs are **deallocated** (no compute cost, unreachable) and their NSGs have **no inbound allow rules**. Their static public IPs and disks are kept (they still bill a little), so a restart gets the same address.
+
+| | `calib-win01` (build VM) | `calib-cleanvm` (clean smoke VM) |
+|---|---|---|
+| Power | Deallocated | Deallocated |
+| Inbound SSH/RDP | Closed (rules deleted) | Closed (rules deleted) |
+| Password | macOS Keychain, service `calib-win01` (rotated 2026-12-03); copy kept in the owner's password manager | `CLEAN_VM_PASSWORD` in the local gitignored `.env` |
+
+**Forgot the password?** Nothing is lost as long as you can still reach resource group `JH-DSAI-SSEC-RSE-TEST-RG` (subscription `JH-DSAI-SSEC-RSE`) in Azure. Start the VM and reset it, then save the new value:
+
+```bash
+az vm start -g JH-DSAI-SSEC-RSE-TEST-RG -n calib-win01
+az vm user update -g JH-DSAI-SSEC-RSE-TEST-RG -n calib-win01 -u azureuser -p '<new-password>'
+```
+
+**Resume work:**
+
+```bash
+az vm start -g JH-DSAI-SSEC-RSE-TEST-RG -n calib-win01
+# Re-open SSH (and RDP 3389 if needed) for YOUR IP only, never '*':
+az network nsg rule create -g JH-DSAI-SSEC-RSE-TEST-RG --nsg-name calib-win01NSG \
+  -n ssh-myip --priority 1001 --direction Inbound --access Allow --protocol Tcp \
+  --destination-port-ranges 22 --source-address-prefixes "$(curl -s https://api.ipify.org)/32"
+# Load the password for scripts/ssh-run.sh and scripts/ssh-push.sh (they keep it if .env lacks it):
+export AZURE_VM_PASSWORD="$(security find-generic-password -s calib-win01 -w)"
+# ...and when done:
+az vm deallocate -g JH-DSAI-SSEC-RSE-TEST-RG -n calib-win01
+```
+
+The tables in sections 1–2 below describe the setup as it was while development was active.
+
 ## 1. Azure Windows VM Configuration
 
 ### 1.1 Basic Info
@@ -12,8 +45,8 @@
 | Public IP | `20.230.8.21` |
 | Private IP | `10.0.0.5` (inside Azure VNet) |
 | Username | `azureuser` |
-| Status | ✅ Running |
-| .env | `/Users/ericliu/projects5/calibrationDesktop2/.env` |
+| Status | ⏸ Deallocated (see section 0) |
+| .env | `.env` in the project root (gitignored) |
 
 ### 1.2 Networking and Security Groups
 
@@ -67,7 +100,7 @@ Host calib-win
 
 ### 2.4 Automation Connection Tool
 
-**Credentials:** the commands below use `sshpass -e`, which reads the password from the `SSHPASS` environment variable. Before running them, `export SSHPASS=...` with the value from your local secret store (e.g. `AZURE_VM_PASSWORD` in the gitignored `.env`); never paste the password into a committed file. `scripts/ssh-run.sh` and `scripts/ssh-push.sh` already load it from `.env` automatically.
+**Credentials:** the commands below use `sshpass -e`, which reads the password from the `SSHPASS` environment variable. Before running them, `export SSHPASS=...` with the value from your local secret store (`security find-generic-password -s calib-win01 -w`; see section 0); never paste the password into a committed file. `scripts/ssh-run.sh` and `scripts/ssh-push.sh` read `AZURE_VM_PASSWORD`, which is no longer stored in `.env`: export it from the Keychain first, as in section 0.
 
 ```bash
 # Install sshpass (Mac)
