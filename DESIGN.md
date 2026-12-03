@@ -638,16 +638,16 @@ Host calib-win
 - Private key: `~/.ssh/calib-win01`
 - Deployed to VM at: `C:\Users\azureuser\.ssh\authorized_keys`
 
-**Automated connection** (requires `sshpass`):
+**Automated connection** (requires `sshpass`; `sshpass -e` reads the password from `SSHPASS` - export it from your local secret store, never commit it; see AUTOMATION.md section 2.4):
 ```bash
 # Install sshpass (Mac)
 brew install hudochenkov/sshpass/sshpass
 
 # Test connection
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "echo OK"
+sshpass -e ssh calib-win "echo OK"
 
 # Run command on Windows VM
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Rscript --version"
+sshpass -e ssh calib-win "Rscript --version"
 ```
 
 ### 11.3 Windows VM Environment Setup
@@ -692,19 +692,19 @@ git --version
 
 ```bash
 # 1. Install dependencies on the VM
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "R -e 'install.packages(c(\"rstan\", \"jsonlite\", \"readr\"), repos=\"https://cloud.r-project.org\")'"
+sshpass -e ssh calib-win "R -e 'install.packages(c(\"rstan\", \"jsonlite\", \"readr\"), repos=\"https://cloud.r-project.org\")'"
 
 # 2. Push code from Mac to VM
 scp -r -o StrictHostKeyChecking=no src/ azureuser@20.230.8.21:/C/Users/azureuser/projects5/calibrationDesktop/
 
 # 3. Build Electron on the VM
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "cd /c/Users/azureuser/projects5/calibrationDesktop && npm install && npm run electron:build"
+sshpass -e ssh calib-win "cd /c/Users/azureuser/projects5/calibrationDesktop && npm install && npm run electron:build"
 
 # 4. Run R tests
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Rscript /c/Users/azureuser/projects5/calibrationDesktop/tests/test_vacalibration_backend.R"
+sshpass -e ssh calib-win "Rscript /c/Users/azureuser/projects5/calibrationDesktop/tests/test_vacalibration_backend.R"
 
 # 5. Inspect output on the VM
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Get-ChildItem -Path /c/Users/azureuser/projects5/calibrationDesktop/output -Recurse | Select-Object FullName, Length"
+sshpass -e ssh calib-win "Get-ChildItem -Path /c/Users/azureuser/projects5/calibrationDesktop/output -Recurse | Select-Object FullName, Length"
 ```
 
 **Git automation (on the VM):**
@@ -729,7 +729,7 @@ AZURE_VM_RESOURCE_GROUP=JH-DSAI-SSEC-RSE-TEST-RG
 AZURE_VM_LOCATION=eastus2
 AZURE_VM_PUBLIC_IP=20.230.8.21
 AZURE_VM_USERNAME=azureuser
-AZURE_VM_PASSWORD=G-MRx8h#n3zRnU8x5J0s
+AZURE_VM_PASSWORD=<set locally from your secret store; never commit>
 AZURE_SSH_KEY=~/.ssh/calib-win01
 AZURE_SSH_ALIAS=calib-win
 ```

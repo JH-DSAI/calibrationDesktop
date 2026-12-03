@@ -67,6 +67,8 @@ Host calib-win
 
 ### 2.4 Automation Connection Tool
 
+**Credentials:** the commands below use `sshpass -e`, which reads the password from the `SSHPASS` environment variable. Before running them, `export SSHPASS=...` with the value from your local secret store (e.g. `AZURE_VM_PASSWORD` in the gitignored `.env`); never paste the password into a committed file. `scripts/ssh-run.sh` and `scripts/ssh-push.sh` already load it from `.env` automatically.
+
 ```bash
 # Install sshpass (Mac)
 brew install hudochenkov/sshpass/sshpass
@@ -75,7 +77,7 @@ brew install hudochenkov/sshpass/sshpass
 sshpass -V
 
 # Test connection
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "echo 'SSH connection OK'"
+sshpass -e ssh calib-win "echo 'SSH connection OK'"
 ```
 
 ## 3. Connection Test Commands
@@ -88,7 +90,7 @@ nc -w 5 20.230.8.21 22    # SSH
 nc -w 5 20.230.8.21 3389  # RDP
 
 # SSH test
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "hostname && whoami"
+sshpass -e ssh calib-win "hostname && whoami"
 
 # Azure CLI verification
 az vm show -n calib-win01 -g JH-DSAI-SSEC-RSE-TEST-RG --query "powerState" -o tsv
@@ -98,13 +100,13 @@ az vm show -n calib-win01 -g JH-DSAI-SSEC-RSE-TEST-RG --query "powerState" -o ts
 
 ```bash
 # Check Windows services
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Get-Service sshd | Select-Object Status, Name"
+sshpass -e ssh calib-win "Get-Service sshd | Select-Object Status, Name"
 
 # Check port listeners
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Get-NetTCPConnection -LocalPort 22 -State Listen"
+sshpass -e ssh calib-win "Get-NetTCPConnection -LocalPort 22 -State Listen"
 
 # Check firewall rules
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Get-NetFirewallRule -Name *OpenSSH* | Select-Object Name, Enabled"
+sshpass -e ssh calib-win "Get-NetFirewallRule -Name *OpenSSH* | Select-Object Name, Enabled"
 ```
 
 ## 4. Automation Workflow
@@ -125,13 +127,13 @@ scp -r azureuser@20.230.8.21:/C/Users/azureuser/projects5/calibrationDesktop/out
 
 ```bash
 # Install R packages on Windows
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Rscript -e 'install.packages(c(\"rstan\", \"jsonlite\", \"readr\"), repos=\"https://cloud.r-project.org\")'"
+sshpass -e ssh calib-win "Rscript -e 'install.packages(c(\"rstan\", \"jsonlite\", \"readr\"), repos=\"https://cloud.r-project.org\")'"
 
 # Run Electron build
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "cd C:/Users/azureuser/projects5/calibrationDesktop && npm install && npm run electron:build"
+sshpass -e ssh calib-win "cd C:/Users/azureuser/projects5/calibrationDesktop && npm install && npm run electron:build"
 
 # Run R tests
-sshpass -p 'G-MRx8h#n3zRnU8x5J0s' ssh calib-win "Rscript C:/Users/azureuser/projects5/calibrationDesktop/tests/test_vacalibration_backend.R"
+sshpass -e ssh calib-win "Rscript C:/Users/azureuser/projects5/calibrationDesktop/tests/test_vacalibration_backend.R"
 ```
 
 ### 4.2 Configuring Git on Windows VM
@@ -273,7 +275,7 @@ nc -w 3 20.230.8.21 22 && echo "SSH (22): OPEN" || echo "SSH (22): CLOSED"
 nc -w 3 20.230.8.21 3389 && echo "RDP (3389): OPEN" || echo "RDP (3389): CLOSED"
 
 echo -e "\n=== SSH Connection Test ==="
-sshpass -p "$AZURE_VM_PASSWORD" ssh -o StrictHostKeyChecking=no $AZURE_VM_USERNAME@20.230.8.21 "echo 'SSH OK' && hostname && whoami"
+SSHPASS="$AZURE_VM_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=no $AZURE_VM_USERNAME@20.230.8.21 "echo 'SSH OK' && hostname && whoami"
 ```
 
 ### 7.2 `deploy-code.sh` — Code Push Script
@@ -305,7 +307,7 @@ source .env
 TEST_SCRIPT="${1:-test_vacalibration_backend.R}"
 
 echo "Running test: $TEST_SCRIPT on Azure VM"
-sshpass -p "$AZURE_VM_PASSWORD" ssh -o StrictHostKeyChecking=no $AZURE_VM_USERNAME@20.230.8.21 "Rscript /C/Users/azureuser/projects5/calibrationDesktop/tests/$TEST_SCRIPT"
+SSHPASS="$AZURE_VM_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=no $AZURE_VM_USERNAME@20.230.8.21 "Rscript /C/Users/azureuser/projects5/calibrationDesktop/tests/$TEST_SCRIPT"
 echo "Test execution complete!"
 ```
 
